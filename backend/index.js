@@ -9,9 +9,15 @@ const session = require('express-session')
 const passport = require('passport')
 require('./config/passport')
 
+const allowedOrigins = [
+    'http://localhost:5173',
+    ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL.replace(/\/$/, '')] : [])
+]
+
 const io = new Server(server, {
     cors: {
-        origin: "*"
+        origin: allowedOrigins,
+        credentials: true
     }
 })
 
@@ -21,7 +27,7 @@ const socketHandler = require('./socket/socketHandler')
 
 app.use(express.json())
 app.use(cors({
-    origin: ['http://localhost:5173'],
+    origin: allowedOrigins,
     credentials: true
 }))
 
@@ -51,6 +57,7 @@ app.get("/",(req,res) => {
     res.send("Backend server is running now")
 })
 
-server.listen(3000, () => {
-    console.log('Server running on port 3000')
+const PORT = process.env.PORT || 3000
+server.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`)
 })
