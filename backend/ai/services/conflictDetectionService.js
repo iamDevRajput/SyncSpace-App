@@ -30,7 +30,9 @@ const detectConflictsHeuristic = (newDecision, historicalDecisions) => {
             const inNew = group.filter((term) => newText.includes(term))
             const inHist = group.filter((term) => histText.includes(term))
             if (inNew.length > 0 && inHist.length > 0) {
-                const different = inNew.some((term) => !inHist.includes(term))
+                const different =
+                    inNew.some((term) => !inHist.includes(term)) ||
+                    inHist.some((term) => !inNew.includes(term))
                 if (different) {
                     groupConflict = { inHist, inNew }
                     break
