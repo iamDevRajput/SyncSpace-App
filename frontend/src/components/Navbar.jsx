@@ -19,7 +19,7 @@ function Navbar({ onLoginClick }) {
                     onClick={() => navigate('/')}
                     className="flex items-center gap-2 select-none group"
                 >
-                    <img src="./favicon.svg" alt="logo" className="w-7 h-7 opacity-90" />
+                    <img src="/favicon.svg" alt="SyncSpace logo" className="w-7 h-7 opacity-90" />
                     <span className="text-sm font-semibold text-ink tracking-tight group-hover:text-ink transition-colors">
                         SyncSpace
                     </span>
