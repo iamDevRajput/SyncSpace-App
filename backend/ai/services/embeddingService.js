@@ -1,4 +1,10 @@
+const crypto = require('crypto')
+
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-004'
+const DEFAULT_EMBEDDING_DIMENSIONS = 768
+const MAX_CACHE_ENTRIES = 200
+
+const embeddingCache = new Map()
 
 const STOP_WORDS = new Set([
     'the', 'and', 'for', 'that', 'this', 'with', 'are', 'was', 'were', 'have', 'has',
@@ -50,13 +56,24 @@ const lexicalSimilarity = (queryTokens, docTokens, rawText = '') => {
     return hits / Math.sqrt(queryTokens.length * Math.max(1, docTokens.length * 0.25))
 }
 
+const hashForCache = (model, text) =>
+    crypto.createHash('sha256').update(`${model}:${text}`).digest('hex')
+
 const generateEmbedding = async (text) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim()
     if (!apiKey || !text?.trim()) {
-        return { embedding: [], model: '' }
+        return { embedding: [], model: '', dimensions: 0, cached: false }
     }
 
+    const truncated = text.slice(0, 6000)
     const model = process.env.GEMINI_EMBEDDING_MODEL?.trim() || DEFAULT_EMBEDDING_MODEL
+    const cacheKey = hashForCache(model, truncated)
+
+    if (embeddingCache.has(cacheKey)) {
+        const hit = embeddingCache.get(cacheKey)
+        return { embedding: hit.embedding, model: hit.model, dimensions: hit.embedding.length, cached: true }
+    }
+
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent?key=${encodeURIComponent(apiKey)}`
 
     const controller = new AbortController()
@@ -68,21 +85,33 @@ const generateEmbedding = async (text) => {
             signal: controller.signal,
             body: JSON.stringify({
                 model: `models/${model}`,
-                content: { parts: [{ text: text.slice(0, 6000) }] }
+                content: { parts: [{ text: truncated }] }
             })
         })
-        if (!res.ok) return { embedding: [], model: '' }
+        if (!res.ok) return { embedding: [], model: '', dimensions: 0, cached: false }
         const data = await res.json().catch(() => ({}))
         const values = data?.embedding?.values
-        return Array.isArray(values) ? { embedding: values, model } : { embedding: [], model: '' }
+        if (!Array.isArray(values) || values.length === 0) {
+            return { embedding: [], model: '', dimensions: 0, cached: false }
+        }
+
+        if (embeddingCache.size >= MAX_CACHE_ENTRIES) {
+            const oldestKey = embeddingCache.keys().next().value
+            embeddingCache.delete(oldestKey)
+        }
+        embeddingCache.set(cacheKey, { embedding: values, model })
+
+        return { embedding: values, model, dimensions: values.length, cached: false }
     } catch {
-        return { embedding: [], model: '' }
+        return { embedding: [], model: '', dimensions: 0, cached: false }
     } finally {
         clearTimeout(timeout)
     }
 }
 
 module.exports = {
+    DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_EMBEDDING_DIMENSIONS,
     isEmbeddingConfigured,
     tokenizeText,
     cosineSimilarity,

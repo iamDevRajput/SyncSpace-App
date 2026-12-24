@@ -2,7 +2,7 @@ const ActionItem = require('../models/ActionItem')
 const Decision = require('../models/Decision')
 const WorkspaceInsight = require('../models/WorkspaceInsight')
 const Note = require('../models/Note')
-const { loadAuthorizedWorkspace, isValidObjectId } = require('../utils/workspaceAccess')
+const { loadAuthorizedWorkspace, isValidObjectId, hasWorkspaceAccess } = require('../utils/workspaceAccess')
 const { normalizeRoomId } = require('../utils/noteAccess')
 
 // ── MODULE 1: Tasks & Accountability ───────────────────────────────────
@@ -67,6 +67,14 @@ const createTask = async (req, res) => {
         const parsedDate = req.body.dueDate ? new Date(req.body.dueDate) : null
         const dueDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null
 
+        let assignedTo = null
+        if (req.body.assignedTo) {
+            if (!isValidObjectId(req.body.assignedTo) || !hasWorkspaceAccess(result.workspace, req.body.assignedTo)) {
+                return res.status(400).json({ message: 'Assignee must be a member of this workspace' })
+            }
+            assignedTo = req.body.assignedTo
+        }
+
         const task = await ActionItem.create({
             workspace: result.workspace._id,
             sourceNote: sourceNote._id,
@@ -75,7 +83,7 @@ const createTask = async (req, res) => {
             description: typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 1000) : '',
             supportingText: typeof req.body.supportingText === 'string' ? req.body.supportingText.trim().slice(0, 1000) : '',
             assignedNameMentioned: typeof req.body.assignedNameMentioned === 'string' ? req.body.assignedNameMentioned.trim().slice(0, 100) : '',
-            assignedTo: isValidObjectId(req.body.assignedTo) ? req.body.assignedTo : null,
+            assignedTo,
             dueDateText: typeof req.body.dueDateText === 'string' ? req.body.dueDateText.trim().slice(0, 100) : '',
             dueDate,
             priority: ['low', 'medium', 'high', 'unspecified'].includes(req.body.priority) ? req.body.priority : 'unspecified',
@@ -127,7 +135,10 @@ const updateTask = async (req, res) => {
         if (req.body.assignedTo === null) {
             task.assignedTo = null
             changes.push('unassigned')
-        } else if (isValidObjectId(req.body.assignedTo)) {
+        } else if (req.body.assignedTo !== undefined) {
+            if (!isValidObjectId(req.body.assignedTo) || !hasWorkspaceAccess(result.workspace, req.body.assignedTo)) {
+                return res.status(400).json({ message: 'Assignee must be a member of this workspace' })
+            }
             task.assignedTo = req.body.assignedTo
             changes.push('assigned')
         }
@@ -252,8 +263,15 @@ const updateDecision = async (req, res) => {
         if (typeof req.body.reasoning === 'string') {
             decision.reasoning = req.body.reasoning.trim().slice(0, 1500)
         }
-        if (isValidObjectId(req.body.supersededBy)) {
-            decision.supersededBy = req.body.supersededBy
+        if (req.body.supersededBy !== undefined && req.body.supersededBy !== null) {
+            if (!isValidObjectId(req.body.supersededBy)) {
+                return res.status(400).json({ message: 'Invalid supersededBy decision ID' })
+            }
+            const target = await Decision.findOne({ _id: req.body.supersededBy, workspace: result.workspace._id }).select('_id')
+            if (!target) {
+                return res.status(404).json({ message: 'Superseding decision not found in this workspace' })
+            }
+            decision.supersededBy = target._id
             decision.status = 'superseded'
         }
 

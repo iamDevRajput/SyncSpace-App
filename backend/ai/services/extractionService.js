@@ -42,10 +42,11 @@ const extractFallbackIntelligence = ({ content, enabledModules }) => {
     const decisions = []
     const insights = []
 
-    const TASK_RE = /^[-*•]?\s*\[\s?\]|\b(todo|action item|task:|need to|needs to|must|follow up|submit|prepare|deliver|fix|implement|complete|deploy|review)\b/i
+    const TASK_RE = /^[-*•]?\s*\[\s?\]|\b(todo|action item|task:|owner:|assignee:|assigned to:|need to|needs to|must|follow up|submit|prepare|deliver|fix|implement|complete|deploy|review|will send|will build|will finish)\b/i
+    const COMPLETED_RE = /^(done|completed|finished|already\s+(merged|sent|done|completed|finished))\b|\balready\s+(merged|sent|completed|finished)\b/i
     const DECISION_RE = /\b(decided|agreed|approved|we will use|selected|chose|chosen|confirmed|proposed|propose|migrate to|switch to|rejected|instead of|architecture:|decision:)\b/i
-    const BLOCKER_RE = /\b(blocked|blocker|stuck|waiting on|waiting for|cannot proceed|can't proceed|delayed|missing|error|failure)\b/i
-    const RISK_RE = /\b(risk|concern|delay|limitation|overdue|deadline risk|bottleneck|dependency|depends on)\b/i
+    const BLOCKER_RE = /\b(blocked|blocker|stuck|waiting on|waiting for|cannot proceed|can't proceed|quota exceeded|missing\s+\w+\s+(secret|approval|key|access|credential)|is delayed|are delayed)\b/i
+    const RISK_RE = /\b(risk:|risk\b|concern|delay near|limitation:|overdue|deadline risk|bottleneck|dependency|depends on)\b/i
 
     for (const rawLine of lines) {
         const cleanLine = rawLine.replace(/^[-*•\d.)]+\s*(\[\s?\]\s*)?/, '').trim()
@@ -64,7 +65,7 @@ const extractFallbackIntelligence = ({ content, enabledModules }) => {
         }
 
         if (enabledModules.decisions && DECISION_RE.test(rawLine)) {
-            const isConfirmed = /\b(decided|agreed|approved|confirmed)\b/i.test(rawLine) && !/\b(proposed|maybe|considering|should we)\b/i.test(rawLine)
+            const isConfirmed = /\b(decided|agreed|approved|confirmed|selected|chosen|chose)\b/i.test(rawLine) && !/\b(proposed|propose|maybe|considering|should we|rejected)\b/i.test(rawLine)
             const reasonMatch = rawLine.match(/\b(?:because|since|due to|so that)\s+(.+)/i)
             const altMatch = rawLine.match(/\b(?:instead of|over|rejected)\s+([^.;,]+)/i)
             decisions.push(validateDecision({
@@ -79,7 +80,7 @@ const extractFallbackIntelligence = ({ content, enabledModules }) => {
             }))
         }
 
-        if (enabledModules.tasks && TASK_RE.test(rawLine) && !/\b(decided|agreed|approved)\b/i.test(rawLine)) {
+        if (enabledModules.tasks && TASK_RE.test(rawLine) && !COMPLETED_RE.test(cleanLine) && !/\b(decided|agreed|approved)\b/i.test(rawLine)) {
             const priority = /\b(urgent|asap|critical|p0|high priority)\b/i.test(rawLine)
                 ? 'high'
                 : /\b(medium|soon)\b/i.test(rawLine)
@@ -118,7 +119,23 @@ const extractIntelligenceFromNote = async ({ workspace, note, triggeredBy, force
     const contentHash = hashContent(note.title, note.content)
     const mode = isAiConfigured() ? 'gemini' : 'fallback'
 
-    // Idempotency: skip if same content already extracted in a completed job
+    // Idempotency & concurrency guard: skip if same content already completed or running
+    const runningJob = await AIJob.findOne({
+        sourceNote: note._id,
+        workspace: workspace._id,
+        jobType: 'extract_all',
+        contentHash,
+        status: 'running'
+    })
+    if (runningJob) {
+        return {
+            job: runningJob,
+            skipped: true,
+            mode: runningJob.mode,
+            summary: runningJob.summary
+        }
+    }
+
     if (!force) {
         const existingJob = await AIJob.findOne({
             sourceNote: note._id,

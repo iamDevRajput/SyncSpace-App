@@ -2,6 +2,7 @@ const express = require('express')
 require('dotenv').config()
 const cors = require('cors')
 const http = require('http')
+const mongoose = require('mongoose')
 const { Server } = require('socket.io')
 const { rateLimit } = require('express-rate-limit')
 const passport = require('passport')
@@ -14,6 +15,15 @@ const noteRouter = require('./routes/noteRoutes')
 const workspaceRouter = require('./routes/workspaceRoutes')
 const intelligenceRouter = require('./routes/intelligenceRoutes')
 const aiRouter = require('./ai/aiRoutes')
+const { isAiConfigured } = require('./ai/aiService')
+
+// Validate required environment variables before accepting traffic
+const REQUIRED_ENV = ['MONGO_URI', 'JWT_SECRET']
+const missingEnv = REQUIRED_ENV.filter((key) => !process.env[key]?.trim())
+if (missingEnv.length > 0) {
+    console.error(`Missing required environment variables: ${missingEnv.join(', ')}`)
+    process.exit(1)
+}
 
 const app = express()
 const server = http.createServer(app)
@@ -28,6 +38,14 @@ const io = new Server(server, {
         origin: allowedOrigins,
         credentials: true
     }
+})
+
+// Lightweight security headers
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    next()
 })
 
 const authRateLimiter = rateLimit({
@@ -58,7 +76,44 @@ app.get('/', (req, res) => {
     res.send('Backend server is running now')
 })
 
+app.get('/health', (req, res) => {
+    const dbReady = mongoose.connection.readyState === 1
+    res.status(dbReady ? 200 : 503).json({
+        status: dbReady ? 'ok' : 'degraded',
+        db: dbReady ? 'connected' : 'disconnected',
+        aiMode: isAiConfigured() ? 'gemini' : 'fallback',
+        uptimeSeconds: Math.round(process.uptime())
+    })
+})
+
+// Global production-safe error handler
+app.use((err, req, res, _next) => {
+    if (err.type === 'entity.too.large') {
+        return res.status(413).json({ message: 'Request payload too large' })
+    }
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+        return res.status(400).json({ message: 'Invalid JSON payload' })
+    }
+    console.error('Unhandled server error:', err.message)
+    return res.status(500).json({ message: 'Internal server error' })
+})
+
 const PORT = process.env.PORT || 3000
 server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`)
 })
+
+const gracefulShutdown = (signal) => {
+    console.log(`${signal} received: closing server gracefully`)
+    io.close(() => {
+        server.close(() => {
+            mongoose.connection.close(false).then(() => {
+                process.exit(0)
+            }).catch(() => process.exit(1))
+        })
+    })
+    setTimeout(() => process.exit(1), 10000).unref()
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'))
+process.on('SIGINT', () => gracefulShutdown('SIGINT'))

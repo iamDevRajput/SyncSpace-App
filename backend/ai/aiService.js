@@ -7,10 +7,17 @@ const {
 
 const DEFAULT_MODEL = 'gemini-2.5-flash'
 const GEMINI_TIMEOUT_MS = 25000
+const GEMINI_MAX_RETRIES = 2
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
 
 const isAiConfigured = () => Boolean(process.env.GEMINI_API_KEY?.trim())
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 const extractJson = (rawText) => {
+    if (typeof rawText !== 'string' || !rawText.trim()) {
+        throw new Error('Empty JSON response')
+    }
     const cleaned = rawText
         .trim()
         .replace(/^```(?:json)?\s*/i, '')
@@ -19,7 +26,7 @@ const extractJson = (rawText) => {
     return JSON.parse(cleaned)
 }
 
-const callGemini = async (prompt, { jsonMode = false } = {}) => {
+const callGemini = async (prompt, { jsonMode = false, maxRetries = GEMINI_MAX_RETRIES } = {}) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim()
     if (!apiKey) {
         const err = new Error('GEMINI_API_KEY is not configured')
@@ -30,44 +37,83 @@ const callGemini = async (prompt, { jsonMode = false } = {}) => {
     const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
 
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS)
+    let lastError = null
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS)
 
-    try {
-        const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                generationConfig: {
-                    temperature: 0.3,
-                    ...(jsonMode ? { responseMimeType: 'application/json' } : {})
-                }
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        temperature: 0.3,
+                        ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+                    }
+                })
             })
-        })
 
-        const payload = await response.json().catch(() => ({}))
-        if (!response.ok) {
-            const errMsg = payload?.error?.message || `Gemini API returned ${response.status}`
-            const err = new Error(errMsg)
-            err.status = response.status
+            const payload = await response.json().catch(() => ({}))
+            if (!response.ok) {
+                const errMsg = payload?.error?.message || `Gemini API returned ${response.status}`
+                const err = new Error(errMsg)
+                err.status = response.status
+                err.code =
+                    response.status === 429
+                        ? 'AI_RATE_LIMITED'
+                        : response.status === 401 || response.status === 403
+                            ? 'AI_AUTH_ERROR'
+                            : 'AI_HTTP_ERROR'
+
+                if (RETRYABLE_STATUSES.has(response.status) && attempt < maxRetries) {
+                    lastError = err
+                    await sleep(400 * Math.pow(2, attempt))
+                    continue
+                }
+                throw err
+            }
+
+            const text = payload?.candidates?.[0]?.content?.parts
+                ?.map((part) => (typeof part.text === 'string' ? part.text : ''))
+                .join('')
+                .trim()
+
+            if (!text) {
+                const err = new Error('Empty response from Gemini API')
+                err.code = 'AI_BAD_RESPONSE'
+                throw err
+            }
+
+            return text
+        } catch (err) {
+            if (err.name === 'AbortError') {
+                const timeoutErr = new Error('Gemini API request timed out')
+                timeoutErr.code = 'AI_TIMEOUT'
+                lastError = timeoutErr
+                if (attempt < maxRetries) {
+                    await sleep(400 * Math.pow(2, attempt))
+                    continue
+                }
+                throw timeoutErr
+            }
+            if (err.code === 'AI_AUTH_ERROR' || err.code === 'AI_BAD_RESPONSE' || err.status === 400) {
+                throw err
+            }
+            lastError = err
+            if (attempt < maxRetries && !err.code) {
+                await sleep(400 * Math.pow(2, attempt))
+                continue
+            }
             throw err
+        } finally {
+            clearTimeout(timeout)
         }
-
-        const text = payload?.candidates?.[0]?.content?.parts
-            ?.map((part) => part.text || '')
-            .join('')
-            .trim()
-
-        if (!text) {
-            throw new Error('Empty response from Gemini API')
-        }
-
-        return text
-    } finally {
-        clearTimeout(timeout)
     }
+
+    throw lastError || new Error('Gemini API request failed')
 }
 
 // ── Graceful Local Fallbacks (when GEMINI_API_KEY is absent/unavailable) ──
