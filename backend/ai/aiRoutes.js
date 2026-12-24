@@ -11,7 +11,8 @@ const {
     searchWorkspace,
     askWorkspace,
     getWorkspaceConversation,
-    getWorkspaceJobs
+    getWorkspaceJobs,
+    getWorkspaceUsage
 } = require('./aiController')
 
 const router = express.Router()
@@ -40,5 +41,6 @@ router.get('/workspace/:workspaceId/search', searchWorkspace)
 router.post('/workspace/:workspaceId/ask', askWorkspace)
 router.get('/workspace/:workspaceId/conversation', getWorkspaceConversation)
 router.get('/workspace/:workspaceId/jobs', getWorkspaceJobs)
+router.get('/workspace/:workspaceId/usage', getWorkspaceUsage)
 
 module.exports = router

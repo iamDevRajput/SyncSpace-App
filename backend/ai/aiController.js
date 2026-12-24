@@ -1,6 +1,7 @@
 const Note = require('../models/Note')
 const AIConversation = require('../models/AIConversation')
 const AIJob = require('../models/AIJob')
+const AIUsage = require('../models/AIUsage')
 const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
 const { loadAuthorizedWorkspace } = require('../utils/workspaceAccess')
 const { ASSIST_MODE_INSTRUCTIONS } = require('./promptTemplates')
@@ -303,6 +304,46 @@ const getWorkspaceJobs = async (req, res) => {
     }
 }
 
+const getWorkspaceUsage = async (req, res) => {
+    try {
+        const wsResult = await loadAuthorizedWorkspace(req.params.workspaceId, req.user.id)
+        if (wsResult.error) return res.status(wsResult.status).json({ message: wsResult.error })
+
+        const [summary] = await AIUsage.aggregate([
+            { $match: { workspace: wsResult.workspace._id } },
+            {
+                $group: {
+                    _id: null,
+                    totalCalls: { $sum: 1 },
+                    totalPromptTokens: { $sum: '$promptTokens' },
+                    totalCandidateTokens: { $sum: '$candidateTokens' },
+                    totalTokens: { $sum: '$totalTokens' },
+                    avgDurationMs: { $avg: '$durationMs' }
+                }
+            }
+        ])
+
+        const recent = await AIUsage.find({ workspace: wsResult.workspace._id })
+            .sort({ createdAt: -1 })
+            .limit(20)
+            .select('operation requestedModel returnedModel mode totalTokens durationMs status createdAt')
+
+        return res.status(200).json({
+            summary: summary || {
+                totalCalls: 0,
+                totalPromptTokens: 0,
+                totalCandidateTokens: 0,
+                totalTokens: 0,
+                avgDurationMs: 0
+            },
+            recent
+        })
+    } catch (error) {
+        console.error('AI usage fetch error', error)
+        return res.status(500).json({ message: 'Unable to load AI usage' })
+    }
+}
+
 module.exports = {
     status,
     summarize,
@@ -313,5 +354,6 @@ module.exports = {
     searchWorkspace,
     askWorkspace,
     getWorkspaceConversation,
-    getWorkspaceJobs
+    getWorkspaceJobs,
+    getWorkspaceUsage
 }

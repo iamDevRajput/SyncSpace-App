@@ -44,6 +44,10 @@ const knowledgeChunkSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    embeddingDimensions: {
+        type: Number,
+        default: 0
+    },
     tokens: {
         type: [String],
         default: []

@@ -116,7 +116,9 @@ const askWorkspaceAssistant = async ({ workspace, userId, question, history = []
                 evidenceItems,
                 history: history.slice(-6)
             })
-            answer = await callGemini(prompt)
+            answer = await callGemini(prompt, {
+                meta: { operation: 'rag_ask', workspaceId: workspace._id, userId }
+            })
         } catch (err) {
             console.warn('Workspace RAG Gemini fallback:', err.message)
             mode = 'fallback'

@@ -83,7 +83,10 @@ const detectConflictsForDecision = async ({ workspaceId, sourceNote, newDecision
 
     try {
         const prompt = buildConflictCheckPrompt({ newDecision, historicalDecisions })
-        const raw = await callGemini(prompt, { jsonMode: true })
+        const raw = await callGemini(prompt, {
+            jsonMode: true,
+            meta: { operation: 'conflict_check', workspaceId }
+        })
         const parsed = extractJson(raw)
         if (!Array.isArray(parsed.conflicts)) return []
 

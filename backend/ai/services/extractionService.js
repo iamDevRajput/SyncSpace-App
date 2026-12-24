@@ -185,7 +185,10 @@ const extractIntelligenceFromNote = async ({ workspace, note, triggeredBy, force
                         noteContent: note.content.slice(0, 20000),
                         enabledModules
                     })
-                    const raw = await callGemini(prompt, { jsonMode: true })
+                    const raw = await callGemini(prompt, {
+                        jsonMode: true,
+                        meta: { operation: 'extract', workspaceId: workspace._id, userId: triggeredBy }
+                    })
                     const parsed = extractJson(raw)
                     extracted = {
                         tasks: enabledModules.tasks && Array.isArray(parsed.tasks)

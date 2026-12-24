@@ -9,7 +9,8 @@ const {
     cosineSimilarity,
     lexicalSimilarity,
     generateEmbedding,
-    isEmbeddingConfigured
+    isEmbeddingConfigured,
+    getActiveEmbeddingConfig
 } = require('./embeddingService')
 
 const CHUNK_MAX_CHARS = 900
@@ -67,9 +68,9 @@ const indexNoteForKnowledge = async (note, { force = false } = {}) => {
     for (let i = 0; i < pieces.length; i++) {
         const chunkBody = pieces[i]
         const textForEmbed = `${note.title || 'Untitled'}\n${chunkBody}`
-        const { embedding, model } = isEmbeddingConfigured()
+        const { embedding, model, dimensions } = isEmbeddingConfigured()
             ? await generateEmbedding(textForEmbed)
-            : { embedding: [], model: '' }
+            : { embedding: [], model: '', dimensions: 0 }
 
         docs.push({
             workspace: note.workspace,
@@ -81,6 +82,7 @@ const indexNoteForKnowledge = async (note, { force = false } = {}) => {
             contentHash,
             embedding,
             embeddingModel: model,
+            embeddingDimensions: dimensions,
             tokens: tokenizeText(textForEmbed)
         })
     }
@@ -95,6 +97,7 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
     const queryTokens = tokenizeText(query)
     if (!query?.trim()) return []
 
+    const activeEmbed = getActiveEmbeddingConfig()
     const queryVec = isEmbeddingConfigured()
         ? (await generateEmbedding(query)).embedding
         : []
@@ -102,7 +105,7 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
     // Optional Atlas Vector Search path when explicitly configured
     const atlasIndex = process.env.ATLAS_VECTOR_INDEX?.trim()
     let vectorHits = []
-    if (atlasIndex && queryVec.length > 0) {
+    if (atlasIndex && queryVec.length === activeEmbed.dimensions) {
         try {
             vectorHits = await KnowledgeChunk.aggregate([
                 {
@@ -112,7 +115,11 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
                         queryVector: queryVec,
                         numCandidates: 40,
                         limit,
-                        filter: { workspace: workspaceId }
+                        filter: {
+                            workspace: workspaceId,
+                            embeddingModel: activeEmbed.model,
+                            embeddingDimensions: activeEmbed.dimensions
+                        }
                     }
                 },
                 {
@@ -135,7 +142,7 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
         vectorHits.length > 0
             ? Promise.resolve([])
             : KnowledgeChunk.find({ workspace: workspaceId })
-                .select('sourceNote sourceRoomId noteTitle text embedding tokens')
+                .select('sourceNote sourceRoomId noteTitle text embedding embeddingModel embeddingDimensions tokens')
                 .limit(200),
         Decision.find({ workspace: workspaceId, approvalStatus: { $ne: 'rejected' } })
             .select('title description reasoning supportingEvidence status sourceRoomId decisionDate')
@@ -164,11 +171,18 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
         }
     } else {
         for (const chunk of chunks) {
-            const semScore = queryVec.length > 0 && chunk.embedding?.length === queryVec.length
+            // Never mix vectors from different embedding models or dimensions
+            const modelMatches =
+                queryVec.length > 0 &&
+                chunk.embeddingModel === activeEmbed.model &&
+                chunk.embeddingDimensions === activeEmbed.dimensions &&
+                chunk.embedding?.length === queryVec.length
+
+            const semScore = modelMatches
                 ? cosineSimilarity(queryVec, chunk.embedding)
                 : 0
             const lexScore = lexicalSimilarity(queryTokens, chunk.tokens || [], `${chunk.noteTitle} ${chunk.text}`)
-            const score = semScore > 0 ? (semScore * 0.7 + lexScore * 0.3) : lexScore
+            const score = modelMatches ? (semScore * 0.7 + lexScore * 0.3) : lexScore
             if (score >= 0.25) {
                 results.push({
                     type: 'note',
@@ -177,7 +191,7 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
                     title: chunk.noteTitle || 'Untitled',
                     snippet: chunk.text.slice(0, 420),
                     score: Number(score.toFixed(3)),
-                    retrievalMethod: semScore > 0 ? 'hybrid_embedding' : 'lexical'
+                    retrievalMethod: modelMatches ? 'hybrid_embedding' : 'lexical'
                 })
             }
         }

@@ -4,13 +4,15 @@ const {
     buildTitlePrompt,
     buildChatPrompt
 } = require('./promptTemplates')
+const { recordAiUsage } = require('./services/usageLogger')
 
-const DEFAULT_MODEL = 'gemini-2.5-flash'
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
 const GEMINI_TIMEOUT_MS = 25000
 const GEMINI_MAX_RETRIES = 2
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
 
 const isAiConfigured = () => Boolean(process.env.GEMINI_API_KEY?.trim())
+const getActiveGenerationModel = () => process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -26,7 +28,10 @@ const extractJson = (rawText) => {
     return JSON.parse(cleaned)
 }
 
-const callGemini = async (prompt, { jsonMode = false, maxRetries = GEMINI_MAX_RETRIES } = {}) => {
+const callGemini = async (
+    prompt,
+    { jsonMode = false, maxRetries = GEMINI_MAX_RETRIES, meta = null } = {}
+) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim()
     if (!apiKey) {
         const err = new Error('GEMINI_API_KEY is not configured')
@@ -34,8 +39,9 @@ const callGemini = async (prompt, { jsonMode = false, maxRetries = GEMINI_MAX_RE
         throw err
     }
 
-    const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL
+    const model = getActiveGenerationModel()
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
+    const startedAt = Date.now()
 
     let lastError = null
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -73,6 +79,17 @@ const callGemini = async (prompt, { jsonMode = false, maxRetries = GEMINI_MAX_RE
                     await sleep(400 * Math.pow(2, attempt))
                     continue
                 }
+                if (meta?.operation) {
+                    recordAiUsage({
+                        workspace: meta.workspaceId || null,
+                        user: meta.userId || null,
+                        operation: meta.operation,
+                        requestedModel: model,
+                        mode: 'gemini',
+                        durationMs: Date.now() - startedAt,
+                        status: 'error'
+                    })
+                }
                 throw err
             }
 
@@ -85,6 +102,20 @@ const callGemini = async (prompt, { jsonMode = false, maxRetries = GEMINI_MAX_RE
                 const err = new Error('Empty response from Gemini API')
                 err.code = 'AI_BAD_RESPONSE'
                 throw err
+            }
+
+            if (meta?.operation) {
+                recordAiUsage({
+                    workspace: meta.workspaceId || null,
+                    user: meta.userId || null,
+                    operation: meta.operation,
+                    requestedModel: model,
+                    returnedModel: payload.modelVersion || model,
+                    mode: 'gemini',
+                    usage: payload.usageMetadata || null,
+                    durationMs: Date.now() - startedAt,
+                    status: 'ok'
+                })
             }
 
             return text

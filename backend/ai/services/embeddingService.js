@@ -1,6 +1,6 @@
 const crypto = require('crypto')
 
-const DEFAULT_EMBEDDING_MODEL = 'text-embedding-004'
+const DEFAULT_EMBEDDING_MODEL = 'gemini-embedding-2'
 const DEFAULT_EMBEDDING_DIMENSIONS = 768
 const MAX_CACHE_ENTRIES = 200
 
@@ -15,6 +15,15 @@ const STOP_WORDS = new Set([
 ])
 
 const isEmbeddingConfigured = () => Boolean(process.env.GEMINI_API_KEY?.trim())
+
+const getActiveEmbeddingConfig = () => {
+    const model = process.env.GEMINI_EMBEDDING_MODEL?.trim() || DEFAULT_EMBEDDING_MODEL
+    const rawDim = parseInt(process.env.GEMINI_EMBEDDING_DIMENSIONS, 10)
+    const dimensions = Number.isFinite(rawDim) && rawDim >= 128 && rawDim <= 3072
+        ? rawDim
+        : DEFAULT_EMBEDDING_DIMENSIONS
+    return { model, dimensions }
+}
 
 const tokenizeText = (text) => {
     if (!text || typeof text !== 'string') return []
@@ -56,8 +65,8 @@ const lexicalSimilarity = (queryTokens, docTokens, rawText = '') => {
     return hits / Math.sqrt(queryTokens.length * Math.max(1, docTokens.length * 0.25))
 }
 
-const hashForCache = (model, text) =>
-    crypto.createHash('sha256').update(`${model}:${text}`).digest('hex')
+const hashForCache = (model, dimensions, text) =>
+    crypto.createHash('sha256').update(`${model}:${dimensions}:${text}`).digest('hex')
 
 const generateEmbedding = async (text) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim()
@@ -66,12 +75,17 @@ const generateEmbedding = async (text) => {
     }
 
     const truncated = text.slice(0, 6000)
-    const model = process.env.GEMINI_EMBEDDING_MODEL?.trim() || DEFAULT_EMBEDDING_MODEL
-    const cacheKey = hashForCache(model, truncated)
+    const { model, dimensions } = getActiveEmbeddingConfig()
+    const cacheKey = hashForCache(model, dimensions, truncated)
 
     if (embeddingCache.has(cacheKey)) {
         const hit = embeddingCache.get(cacheKey)
-        return { embedding: hit.embedding, model: hit.model, dimensions: hit.embedding.length, cached: true }
+        return {
+            embedding: hit.embedding,
+            model: hit.model,
+            dimensions: hit.embedding.length,
+            cached: true
+        }
     }
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent?key=${encodeURIComponent(apiKey)}`
@@ -85,6 +99,7 @@ const generateEmbedding = async (text) => {
             signal: controller.signal,
             body: JSON.stringify({
                 model: `models/${model}`,
+                outputDimensionality: dimensions,
                 content: { parts: [{ text: truncated }] }
             })
         })
@@ -113,6 +128,7 @@ module.exports = {
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_EMBEDDING_DIMENSIONS,
     isEmbeddingConfigured,
+    getActiveEmbeddingConfig,
     tokenizeText,
     cosineSimilarity,
     lexicalSimilarity,
