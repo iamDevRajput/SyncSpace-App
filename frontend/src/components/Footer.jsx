@@ -8,8 +8,8 @@ function Footer() {
           © 2026 SyncSpace · Made by Dev Rajput
         </p>
          <div className="flex gap-3">
-                  <a
-            href="https://github.com/iamDevRajput/SyncSpace"
+          <a
+            href="https://github.com/iamDevRajput/SyncSpace-App"
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 text-ink-2 text-xs hover:text-ink transition"

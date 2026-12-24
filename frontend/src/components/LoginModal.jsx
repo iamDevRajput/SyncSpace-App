@@ -46,11 +46,15 @@ function LoginModal({ isOpen, onClose, onSuccess, pendingRoomId, initialError = 
             localStorage.setItem('token', res.data.token)
 
             if (pendingRoomId) {
+                let targetRoomId = pendingRoomId
                 try {
-                    await API.post('/notes/join', { roomId: pendingRoomId })
-                } catch { }
+                    const joinRes = await API.post('/notes/join', { roomId: pendingRoomId })
+                    targetRoomId = joinRes.data.roomId || pendingRoomId
+                } catch {
+                    // Proceed to editor route even if already joined
+                }
                 onClose()
-                navigate(`/editor/${pendingRoomId}`)
+                navigate(`/editor/${targetRoomId}`)
             } else {
                 onClose()
                 onSuccess?.()

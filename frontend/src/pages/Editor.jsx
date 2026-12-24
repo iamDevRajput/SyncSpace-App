@@ -1,79 +1,221 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import API from '../api/axios'
 import socket from '../socket/socket'
 import OnlineUsers from '../components/OnlineUsers'
+import MarkdownPreview from '../components/MarkdownPreview'
+import AiSidebar from '../components/AiSidebar'
 
 function Editor() {
     const { roomId } = useParams()
     const navigate = useNavigate()
     const [title, setTitle] = useState('')
     const [content, setContent] = useState('')
-    const [onlineUsers, setOnlineUsers] = useState([1])
-    const [saving, setSaving] = useState(false)
+    const [onlineUsers, setOnlineUsers] = useState(1)
+    const [saveStatus, setSaveStatus] = useState('saved') // 'idle' | 'unsaved' | 'saving' | 'saved' | 'error'
     const [copied, setCopied] = useState(false)
-    const [savedFlash, setSavedFlash] = useState(false)
-    const [loading, setLoading]= useState(true)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState('')
 
-    useEffect(() => {
-        fetchNote()
-        socket.connect()
-        console.log('Socket connected:', socket.id)
-        socket.emit('join-room', roomId)
-        console.log('joining room:', roomId)
+    // UI modes
+    const [viewMode, setViewMode] = useState('write') // 'write' | 'preview'
+    const [aiOpen, setAiOpen] = useState(false)
+    const [aiTab, setAiTab] = useState('chat')
 
-        socket.on('note-change', ({ content, title }) => {
-            if (content !== undefined) setContent(content)
-            if (title !== undefined) setTitle(title)
-        })
+    // Live typing indicator state: { [key]: userName }
+    const [typingUsers, setTypingUsers] = useState({})
+    const typingTimersRef = useRef({})
+    const lastTypingEmitRef = useRef(0)
 
-        socket.on('room-users', (count) => setOnlineUsers(count))
-        
+    // Auto-save & stale-request protection refs
+    const latestDraftRef = useRef({ title: '', content: '' })
+    const lastSavedRef = useRef({ title: '', content: '' })
+    const saveSeqRef = useRef(0)
+    const autoSaveTimerRef = useRef(null)
+    const hydratedRef = useRef(false)
 
-        return () => {
-            socket.off('note-change')
-            socket.off('room-users')
-            socket.disconnect()
-        }
-    }, [roomId])
-
-    const fetchNote = async () => {
-        try {
-            const res = await API.get(`/notes/${roomId}`)
-            setTitle(res.data.title)
-            setContent(res.data.content)
-        } catch (err) { console.log(err) 
-
-        }finally {
-        setLoading(false)
-    }
-
-
-    } 
-    const handleContentChange = (e) => {
-        setContent(e.target.value)
-        socket.emit('note-change', { roomId, content: e.target.value, title })
-    }
-
-    const handleTitleChange = (e) => {
-        setTitle(e.target.value)
-        socket.emit('note-change', { roomId, content, title: e.target.value })
-    }
-
-    const saveNote = async () => {
+    const persistNote = useCallback(async (draftTitle, draftContent) => {
         const token = localStorage.getItem('token')
         if (!token) {
-            localStorage.setItem('redirectAfterLogin', `/dashboard`)
+            localStorage.setItem('redirectAfterLogin', `/editor/${roomId}`)
             navigate('/')
             return
         }
-        setSaving(true)
+
+        const safeTitle = draftTitle.trim() ? draftTitle : lastSavedRef.current.title || 'Untitled'
+        if (
+            safeTitle === lastSavedRef.current.title &&
+            draftContent === lastSavedRef.current.content
+        ) {
+            setSaveStatus('saved')
+            return
+        }
+
+        const currentSeq = ++saveSeqRef.current
+        setSaveStatus('saving')
+        setError('')
+
         try {
-            await API.put(`/notes/${roomId}`, { title, content })
-            setSavedFlash(true)
-            setTimeout(() => { setSavedFlash(false); navigate('/') }, 1000)
-        } catch (err) { console.log(err) }
-        setSaving(false)
+            await API.put(`/notes/${roomId}`, { title: safeTitle, content: draftContent })
+            if (currentSeq !== saveSeqRef.current) return
+            lastSavedRef.current = { title: safeTitle, content: draftContent }
+            setSaveStatus('saved')
+        } catch (err) {
+            if (currentSeq !== saveSeqRef.current) return
+            if (err.response?.status === 401) {
+                navigate('/', { replace: true })
+                return
+            }
+            setSaveStatus('error')
+            setError(err.response?.data?.message || 'Unable to save note.')
+        }
+    }, [roomId, navigate])
+
+    const scheduleAutoSave = useCallback((nextTitle, nextContent) => {
+        latestDraftRef.current = { title: nextTitle, content: nextContent }
+        saveSeqRef.current += 1
+        setSaveStatus('unsaved')
+
+        if (autoSaveTimerRef.current) {
+            clearTimeout(autoSaveTimerRef.current)
+        }
+        autoSaveTimerRef.current = setTimeout(() => {
+            const { title: latestTitle, content: latestContent } = latestDraftRef.current
+            persistNote(latestTitle, latestContent)
+        }, 2000)
+    }, [persistNote])
+
+    useEffect(() => {
+        let active = true
+        hydratedRef.current = false
+
+        const fetchNote = async () => {
+            try {
+                setError('')
+                const res = await API.get(`/notes/${roomId}`)
+                if (!active) return
+                const loadedTitle = res.data.title || ''
+                const loadedContent = res.data.content || ''
+                setTitle(loadedTitle)
+                setContent(loadedContent)
+                latestDraftRef.current = { title: loadedTitle, content: loadedContent }
+                lastSavedRef.current = { title: loadedTitle, content: loadedContent }
+                setSaveStatus('saved')
+                hydratedRef.current = true
+            } catch (err) {
+                if (!active) return
+                if (err.response?.status === 401) {
+                    navigate('/', { replace: true })
+                    return
+                }
+                setError(err.response?.data?.message || 'Unable to load note.')
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        fetchNote()
+        socket.connect()
+        socket.emit('join-room', roomId)
+
+        const handleNoteChange = ({ content: nextContent, title: nextTitle }) => {
+            if (nextContent !== undefined) {
+                setContent(nextContent)
+                latestDraftRef.current.content = nextContent
+            }
+            if (nextTitle !== undefined) {
+                setTitle(nextTitle)
+                latestDraftRef.current.title = nextTitle
+            }
+            if (hydratedRef.current) {
+                lastSavedRef.current = { ...latestDraftRef.current }
+                setSaveStatus('saved')
+            }
+        }
+
+        const handleRoomUsers = (count) => setOnlineUsers(count)
+
+        const handleUserTyping = (payload) => {
+            const userName = typeof payload === 'string' ? payload : payload?.userName
+            const userId = typeof payload === 'object' && payload?.userId ? payload.userId : userName
+            if (!userName) return
+
+            setTypingUsers((prev) => ({ ...prev, [userId]: userName }))
+
+            if (typingTimersRef.current[userId]) {
+                clearTimeout(typingTimersRef.current[userId])
+            }
+            typingTimersRef.current[userId] = setTimeout(() => {
+                setTypingUsers((prev) => {
+                    const next = { ...prev }
+                    delete next[userId]
+                    return next
+                })
+                delete typingTimersRef.current[userId]
+            }, 2500)
+        }
+
+        const handleRoomError = (payload) => {
+            setError(payload?.message || 'Real-time sync connection rejected.')
+        }
+
+        const handleConnectError = (err) => {
+            if (err?.message) {
+                setError(`Live sync error: ${err.message}`)
+            }
+        }
+
+        socket.on('note-change', handleNoteChange)
+        socket.on('room-users', handleRoomUsers)
+        socket.on('user-typing', handleUserTyping)
+        socket.on('room-error', handleRoomError)
+        socket.on('connect_error', handleConnectError)
+
+        const timersMap = typingTimersRef.current
+        return () => {
+            active = false
+            if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+            Object.values(timersMap).forEach(clearTimeout)
+            socket.emit('leave-room', roomId)
+            socket.off('note-change', handleNoteChange)
+            socket.off('room-users', handleRoomUsers)
+            socket.off('user-typing', handleUserTyping)
+            socket.off('room-error', handleRoomError)
+            socket.off('connect_error', handleConnectError)
+            socket.disconnect()
+        }
+    }, [roomId, navigate])
+
+    const emitTypingSignal = () => {
+        const now = Date.now()
+        if (now - lastTypingEmitRef.current > 1000) {
+            lastTypingEmitRef.current = now
+            socket.emit('user-typing', { roomId })
+        }
+    }
+
+    const applyLocalEdit = (nextTitle, nextContent) => {
+        setTitle(nextTitle)
+        setContent(nextContent)
+        socket.emit('note-change', { roomId, content: nextContent, title: nextTitle })
+        emitTypingSignal()
+        scheduleAutoSave(nextTitle, nextContent)
+    }
+
+    const handleContentChange = (e) => {
+        applyLocalEdit(title, e.target.value)
+    }
+
+    const handleTitleChange = (e) => {
+        applyLocalEdit(e.target.value, content)
+    }
+
+    const handleManualSave = () => {
+        if (autoSaveTimerRef.current) {
+            clearTimeout(autoSaveTimerRef.current)
+            autoSaveTimerRef.current = null
+        }
+        persistNote(title, content)
     }
 
     const copyRoomId = () => {
@@ -81,103 +223,229 @@ function Editor() {
         setCopied(true)
         setTimeout(() => setCopied(false), 2000)
     }
-     if (loading) return (
-    <div className="min-h-screen flex items-center justify-center bg-surface">
-        <div className="text-ink-2 text-sm">Loading note...</div>
-    </div>
-)
+
+    const typingNames = Object.values(typingUsers)
+    const typingLabel =
+        typingNames.length === 1
+            ? `${typingNames[0]} is typing…`
+            : typingNames.length > 1
+                ? `${typingNames.length} people typing…`
+                : ''
+
+    if (loading) return (
+        <div className="min-h-screen flex items-center justify-center bg-surface">
+            <div className="text-ink-2 text-sm">Loading note...</div>
+        </div>
+    )
+
     return (
         <div className="min-h-screen text-ink flex flex-col bg-surface">
 
             {/* ── Top bar ── */}
             <header className="sticky top-0 z-40 border-b border-edge backdrop-blur-xl" style={{ background: 'var(--color-panel)' }}>
-                <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
+                <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
 
-                    {/* Left: back */}
-                    <button
-                        onClick={() => navigate('/')}
-                        className="cursor-pointer flex items-center gap-1.5 text-ink-2 hover:text-ink text-xs transition-colors duration-150 shrink-0"
-                    >
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-                        </svg>
-                        <span className="hidden sm:inline">Back</span>
-                    </button>
+                    {/* Left: back + status */}
+                    <div className="flex items-center gap-3 shrink-0">
+                        <button
+                            onClick={() => navigate('/')}
+                            className="cursor-pointer flex items-center gap-1.5 text-ink-2 hover:text-ink text-xs transition-colors duration-150"
+                        >
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                            </svg>
+                            <span className="hidden sm:inline">Back</span>
+                        </button>
 
-                    {/* Center: room pill — full on sm+, icon-only on mobile */}
-                    <button
-                        onClick={copyRoomId}
-                        className="cursor-pointer flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full border border-edge hover:border-ink-3 bg-surface-2 hover:bg-surface-3 transition-all duration-150 group min-w-0"
-                        title={copied ? 'Copied!' : 'Copy room code'}
-                    >
-                        {/* Label + code: visible sm+ only */}
-                        <span className="hidden sm:inline text-ink-2 text-xs shrink-0">Room</span>
-                        <span className="hidden sm:inline text-ink text-xs font-mono truncate max-w-[120px]">{roomId?.slice(0, 10)}…</span>
-
-                        {/* Copy icon — always visible */}
-                        <span className={`text-xs transition-colors duration-150 ${copied ? 'text-amber-500' : 'text-ink-2 group-hover:text-ink'}`}>
-                            {copied ? (
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                </svg>
-                            ) : (
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                </svg>
-                            )}
+                        <span className={`hidden md:inline-flex items-center gap-1 text-[11px] ${
+                            saveStatus === 'error'
+                                ? 'text-red-500'
+                                : saveStatus === 'saving'
+                                    ? 'text-accent'
+                                    : 'text-ink-3'
+                        }`}>
+                            {saveStatus === 'saving' && 'Saving…'}
+                            {saveStatus === 'saved' && 'Saved'}
+                            {saveStatus === 'unsaved' && 'Editing…'}
+                            {saveStatus === 'error' && 'Save failed'}
                         </span>
+                    </div>
 
-                        {/* Mobile: show short code next to icon */}
-                        <span className="sm:hidden text-ink-2 text-[10px] font-mono">{roomId?.slice(0, 6)}</span>
-                    </button>
+                    {/* Center: room pill + Write/Preview toggle */}
+                    <div className="flex items-center gap-2 min-w-0">
+                        <button
+                            onClick={copyRoomId}
+                            className="cursor-pointer flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full border border-edge hover:border-ink-3 bg-surface-2 hover:bg-surface-3 transition-all duration-150 group min-w-0"
+                            title={copied ? 'Copied!' : 'Copy room code'}
+                        >
+                            <span className="hidden sm:inline text-ink-2 text-xs shrink-0">Room</span>
+                            <span className="hidden sm:inline text-ink text-xs font-mono truncate max-w-[100px]">{roomId}</span>
+                            <span className={`text-xs transition-colors duration-150 ${copied ? 'text-amber-500' : 'text-ink-2 group-hover:text-ink'}`}>
+                                {copied ? (
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                    </svg>
+                                ) : (
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                )}
+                            </span>
+                            <span className="sm:hidden text-ink-2 text-[10px] font-mono">{roomId?.slice(0, 6)}</span>
+                        </button>
 
-                    {/* Right */}
-                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                        {/* Online users — hide on mobile to save space */}
+                        {/* Write / Preview Segmented Control */}
+                        <div className="flex p-0.5 rounded-full border border-edge bg-surface-2">
+                            <button
+                                onClick={() => setViewMode('write')}
+                                className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                                    viewMode === 'write'
+                                        ? 'bg-surface text-ink shadow-xs'
+                                        : 'text-ink-2 hover:text-ink'
+                                }`}
+                            >
+                                Write
+                            </button>
+                            <button
+                                onClick={() => setViewMode('preview')}
+                                className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                                    viewMode === 'preview'
+                                        ? 'bg-surface text-ink shadow-xs'
+                                        : 'text-ink-2 hover:text-ink'
+                                }`}
+                            >
+                                Preview
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Right: typing indicator, online users, AI toggle, manual Save */}
+                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                        {typingLabel && (
+                            <span className="hidden lg:inline text-[11px] text-accent font-medium animate-pulse">
+                                {typingLabel}
+                            </span>
+                        )}
+
                         <span className="hidden sm:flex">
                             <OnlineUsers users={onlineUsers} />
                         </span>
 
                         <button
-                            onClick={saveNote}
-                            disabled={saving}
+                            onClick={() => setAiOpen((prev) => !prev)}
+                            className={`cursor-pointer h-8 px-3 rounded-full text-xs font-medium border transition-all duration-150 ${
+                                aiOpen
+                                    ? 'bg-accent/10 border-accent text-accent'
+                                    : 'bg-surface-2 border-edge text-ink hover:border-ink-3'
+                            }`}
+                        >
+                            ✨ AI
+                        </button>
+
+                        <button
+                            onClick={handleManualSave}
+                            disabled={saveStatus === 'saving'}
                             className={`cursor-pointer h-8 px-3 sm:px-4 rounded-full text-xs font-semibold transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed ${
-                                savedFlash
-                                    ? 'bg-green-500 text-white'
+                                saveStatus === 'saved'
+                                    ? 'bg-green-600 text-white'
                                     : 'bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.97]'
                             }`}
                         >
-                            {savedFlash ? '✓ Saved' : saving ? 'Saving…' : 'Save'}
+                            {saveStatus === 'saved' ? '✓ Saved' : saveStatus === 'saving' ? 'Saving…' : 'Save'}
                         </button>
                     </div>
                 </div>
             </header>
 
-            {/* ── Editor body — full-bleed writing surface ── */}
-            <main className="flex-1 flex flex-col bg-surface-2">
-                <div className="max-w-3xl mx-auto w-full px-5 sm:px-8 flex-1 flex flex-col py-8 sm:py-10">
+            {/* ── Main Workspace + Optional AI Sidebar ── */}
+            <div className="flex-1 flex min-h-0">
+                <main className="flex-1 flex flex-col bg-surface-2 min-w-0">
+                    <div className="max-w-3xl mx-auto w-full px-5 sm:px-8 flex-1 flex flex-col py-8 sm:py-10">
 
-                    {/* Title */}
-                    <input
-                        type="text"
-                        value={title}
-                        onChange={handleTitleChange}
-                        placeholder="Untitled"
-                        className="cursor-text bg-transparent text-xl sm:text-2xl font-bold text-ink outline-none placeholder-ink-3 tracking-tight w-full pb-6 sm:pb-7"
-                    />
+                        {typingLabel && (
+                            <div className="lg:hidden mb-3 text-[11px] text-accent font-medium animate-pulse">
+                                {typingLabel}
+                            </div>
+                        )}
 
-                    {/* Separator */}
-                    <div className="border-t border-edge mb-6 sm:mb-7" />
+                        {error && (
+                            <div className="mb-6 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs">
+                                <span>{error}</span>
+                                <button
+                                    onClick={() => setError('')}
+                                    className="cursor-pointer text-red-500/80 hover:text-red-500 font-semibold"
+                                    aria-label="Dismiss error"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        )}
 
-                    {/* Content */}
-                    <textarea
-                        value={content}
-                        onChange={handleContentChange}
-                        placeholder="Start writing…"
-                        className="cursor-text flex-1 bg-transparent text-ink-1 text-md leading-7 outline-none resize-none placeholder-ink-3 w-full min-h-[60vh]"
-                    />
-                </div>
-            </main>
+                        {/* Title row + Smart Title quick trigger */}
+                        <div className="flex items-center gap-3 pb-6 sm:pb-7">
+                            <input
+                                type="text"
+                                value={title}
+                                onChange={handleTitleChange}
+                                readOnly={viewMode === 'preview'}
+                                placeholder="Untitled"
+                                className="cursor-text bg-transparent text-xl sm:text-2xl font-bold text-ink outline-none placeholder-ink-3 tracking-tight flex-1 min-w-0"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setAiOpen(true)
+                                    setAiTab('titles')
+                                }}
+                                className="cursor-pointer shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border border-edge bg-surface text-ink-2 hover:text-ink hover:border-ink-3 transition-colors"
+                                title="Suggest AI titles without overwriting"
+                            >
+                                Suggest title
+                            </button>
+                        </div>
+
+                        {/* Separator */}
+                        <div className="border-t border-edge mb-6 sm:mb-7" />
+
+                        {/* Content or Markdown Preview */}
+                        {viewMode === 'write' ? (
+                            <textarea
+                                value={content}
+                                onChange={handleContentChange}
+                                placeholder="Start writing… (Markdown supported)"
+                                className="cursor-text flex-1 bg-transparent text-ink-1 text-md leading-7 outline-none resize-none placeholder-ink-3 w-full min-h-[60vh]"
+                            />
+                        ) : (
+                            <div className="flex-1 min-h-[60vh]">
+                                <MarkdownPreview content={content} />
+                            </div>
+                        )}
+                    </div>
+                </main>
+
+                <AiSidebar
+                    isOpen={aiOpen}
+                    onClose={() => setAiOpen(false)}
+                    roomId={roomId}
+                    title={title}
+                    content={content}
+                    activeTab={aiTab}
+                    onTabChange={setAiTab}
+                    onInsertContent={(snippet, position) => {
+                        const nextContent =
+                            position === 'top'
+                                ? `${snippet}\n\n${content}`.trim()
+                                : `${content}\n\n${snippet}`.trim()
+                        applyLocalEdit(title, nextContent)
+                    }}
+                    onReplaceContent={(nextContent) => {
+                        applyLocalEdit(title, nextContent)
+                    }}
+                    onApplyTitle={(nextTitle) => {
+                        applyLocalEdit(nextTitle, content)
+                    }}
+                />
+            </div>
         </div>
     )
 }

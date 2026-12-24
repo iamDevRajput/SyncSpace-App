@@ -1,5 +1,17 @@
 import { useState } from "react"
 
+function Modal({ show, onClose, children }) {
+  if (!show) return null
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      {children}
+    </div>
+  )
+}
+
 function ActionBar({ onCreate, onJoin, onAuthRequired }) {
   const [title, setTitle] = useState("")
   const [roomId, setRoomId] = useState("")
@@ -16,18 +28,6 @@ function ActionBar({ onCreate, onJoin, onAuthRequired }) {
   const handleJoinClick = () => {
     if (!isLoggedIn) { onAuthRequired?.(); return }
     setShowJoin(true)
-  }
-
-  const Modal = ({ show, onClose, children }) => {
-    if (!show) return null
-    return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-        onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
-      >
-        {children}
-      </div>
-    )
   }
 
   return (

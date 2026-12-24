@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API from '../api/axios'
 import NoteCard from '../components/NoteCard'
@@ -7,28 +7,62 @@ import Footer from '../components/Footer'
 import ActionBar from '../components/ActionBar'
 import LoginModal from '../components/LoginModal'
 
+const WORK_PHRASES = ['all in one place.', 'always in sync.', 'ready when you are.']
+
+const FILTERS = [
+    { id: 'all', label: 'All' },
+    { id: 'owned', label: 'My Notes' },
+    { id: 'shared', label: 'Shared with Me' }
+]
+
 function Dashboard() {
     const [notes, setNotes] = useState([])
+    const [currentUser, setCurrentUser] = useState(null)
     const [loading, setLoading] = useState(true)
     const [showLoginModal, setShowLoginModal] = useState(false)
     const [loginError, setLoginError] = useState('')
+    const [actionError, setActionError] = useState('')
     const [pendingRoomId, setPendingRoomId] = useState(null)
+    const [searchQuery, setSearchQuery] = useState('')
+    const [activeFilter, setActiveFilter] = useState('all')
     const navigate = useNavigate()
     const isLoggedIn = !!localStorage.getItem('token')
+
+    const handleAuthRequired = useCallback((roomId = null) => {
+        setPendingRoomId(roomId)
+        setShowLoginModal(true)
+    }, [])
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search)
         const oauthError = params.get('error')
+        const joinCode = params.get('join')?.trim().toUpperCase()
+
         if (oauthError === 'google_oauth_not_configured') {
-            setLoginError('Google OAuth is not configured for localhost yet. Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in backend/.env, or sign in with email & password.')
+            setLoginError('Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in backend/.env, or sign in with email & password.')
             setShowLoginModal(true)
             window.history.replaceState({}, '', window.location.pathname)
         } else if (oauthError) {
             setLoginError('Google sign-in failed. Please try again or use email & password.')
             setShowLoginModal(true)
             window.history.replaceState({}, '', window.location.pathname)
+        } else if (joinCode) {
+            window.history.replaceState({}, '', window.location.pathname)
+            if (!localStorage.getItem('token')) {
+                handleAuthRequired(joinCode)
+            } else {
+                API.post('/notes/join', { roomId: joinCode })
+                    .then((res) => navigate(`/editor/${res.data.roomId || joinCode}`))
+                    .catch((err) => {
+                        if (err.response?.status === 401) {
+                            handleAuthRequired(joinCode)
+                        } else {
+                            setActionError(err.response?.data?.message || 'Unable to join invited room.')
+                        }
+                    })
+            }
         }
-    }, [])
+    }, [handleAuthRequired, navigate])
 
     // ── Typewriter: guest hero "together." ──────────────────────────
     const [heroTyped, setHeroTyped] = useState('')
@@ -48,12 +82,11 @@ function Dashboard() {
     }, [heroTyped, heroDeleting])
 
     // ── Typewriter: workspace subtitle cycling phrases ───────────────
-    const workPhrases = ['all in one place.', 'always in sync.', 'ready when you are.']
     const [workIdx, setWorkIdx] = useState(0)
     const [workTyped, setWorkTyped] = useState('')
     const [workDeleting, setWorkDeleting] = useState(false)
     useEffect(() => {
-        const current = workPhrases[workIdx]
+        const current = WORK_PHRASES[workIdx]
         let t
         if (!workDeleting && workTyped.length < current.length)
             t = setTimeout(() => setWorkTyped(current.slice(0, workTyped.length + 1)), 75)
@@ -61,57 +94,97 @@ function Dashboard() {
             t = setTimeout(() => setWorkDeleting(true), 2000)
         else if (workDeleting && workTyped.length > 0)
             t = setTimeout(() => setWorkTyped(current.slice(0, workTyped.length - 1)), 38)
-        else { setWorkDeleting(false); setWorkIdx(i => (i + 1) % workPhrases.length) }
+        else { setWorkDeleting(false); setWorkIdx(i => (i + 1) % WORK_PHRASES.length) }
         return () => clearTimeout(t)
     }, [workTyped, workDeleting, workIdx])
 
-    useEffect(() => { fetchNotes() }, [])
-
-    const fetchNotes = async () => {
+    const fetchWorkspace = useCallback(async () => {
         try {
             const token = localStorage.getItem('token')
-            if (!token) { setNotes([]); setLoading(false); return }
-            const res = await API.get('/notes')
-            setNotes(res.data)
-            setLoading(false)
+            if (!token) {
+                setNotes([])
+                setCurrentUser(null)
+                setLoading(false)
+                return
+            }
+            const [notesRes, meRes] = await Promise.all([
+                API.get('/notes'),
+                API.get('/auth/me').catch(() => null)
+            ])
+            setNotes(notesRes.data)
+            if (meRes?.data?.user) {
+                setCurrentUser(meRes.data.user)
+            }
+            setActionError('')
         } catch (err) {
-            console.log(err); setLoading(false)
+            if (err.response?.status === 401) {
+                setNotes([])
+                setCurrentUser(null)
+                handleAuthRequired(null)
+            } else {
+                setActionError(err.response?.data?.message || 'Unable to load your notes right now.')
+            }
+        } finally {
+            setLoading(false)
         }
-    }
+    }, [handleAuthRequired])
+
+    useEffect(() => { fetchWorkspace() }, [fetchWorkspace])
 
     const deleteNote = async (roomId) => {
         try {
+            setActionError('')
             await API.delete(`/notes/${roomId}`)
-            setNotes(notes.filter(note => note.roomId !== roomId))
-        } catch (err) { console.log(err) }
-    }
-
-    const handleAuthRequired = (roomId = null) => {
-        setPendingRoomId(roomId)
-        setShowLoginModal(true)
+            setNotes(prev => prev.filter(note => note.roomId !== roomId))
+        } catch (err) {
+            if (err.response?.status === 401) {
+                handleAuthRequired(null)
+                return
+            }
+            setActionError(err.response?.data?.message || 'Unable to delete note.')
+        }
     }
 
     const handleLoginSuccess = () => {
         setShowLoginModal(false)
         setPendingRoomId(null)
-        fetchNotes()
+        setLoginError('')
+        setActionError('')
+        setLoading(true)
+        fetchWorkspace()
     }
+
+    const filteredNotes = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase()
+        const uid = currentUser?.id?.toString()
+
+        return notes.filter((note) => {
+            if (activeFilter === 'owned' && uid && note.owner?.toString() !== uid) {
+                return false
+            }
+            if (activeFilter === 'shared' && uid && note.owner?.toString() === uid) {
+                return false
+            }
+            if (!query) return true
+            return (
+                (note.title || '').toLowerCase().includes(query) ||
+                (note.content || '').toLowerCase().includes(query) ||
+                (note.roomId || '').toLowerCase().includes(query)
+            )
+        })
+    }, [notes, searchQuery, activeFilter, currentUser])
 
     return (
         <div className="min-h-screen text-ink flex flex-col relative overflow-hidden bg-surface">
 
             {/* ── Background decorations ── */}
             <div className="pointer-events-none select-none fixed inset-0 z-0 overflow-hidden">
-                {/* Orb 1 – top-left white/zinc */}
                 <div className="absolute -top-40 -left-40 w-[600px] h-[600px] bg-ink/[0.03] rounded-full blur-[140px]" />
-                {/* Orb 2 – bottom-right zinc */}
                 <div className="absolute bottom-0 -right-48 w-[500px] h-[500px] bg-edge/[0.5] rounded-full blur-[120px]" />
-                {/* Blurred grid layer 1 – fine neutral */}
                 <div className="absolute inset-0 opacity-[0.2]" style={{
                     backgroundImage: 'linear-gradient(rgba(160,70,10,0.45) 1px, transparent 1px), linear-gradient(90deg, rgba(160,70,10,0.45) 1px, transparent 1px)',
                     backgroundSize: '60px 60px'
                 }} />
-                {/* Blurred grid layer 2 – coarse */}
                 <div className="absolute inset-0 opacity-[0.14]" style={{
                     backgroundImage: 'linear-gradient(rgba(160,70,10,0.7) 1px, transparent 1px), linear-gradient(90deg, rgba(160,70,10,0.7) 1px, transparent 1px)',
                     backgroundSize: '180px 180px'
@@ -127,13 +200,12 @@ function Dashboard() {
                     <div className="mb-10 relative">
                         {isLoggedIn ? (
                             <>
-                                {/* Penbook decor – workspace */}
                                 <div className="hidden sm:block absolute -top-2 right-0 w-20 opacity-[0.65] pointer-events-none select-none"
-                                    style={{ filter: '   brightness(1.9) drop-shadow(0 4px 12px rgba(160,70,10,0.7))' }}>
+                                    style={{ filter: 'brightness(1.9) drop-shadow(0 4px 12px rgba(160,70,10,0.7))' }}>
                                     <img src="/penbook.png.png" alt="" className="w-full object-contain" />
                                 </div>
                                 <h1 className="text-2xl font-bold text-ink tracking-tight mb-1">
-                                    Workspace
+                                    {currentUser?.name ? `${currentUser.name}'s Workspace` : 'Workspace'}
                                 </h1>
                                 <p className="text-ink-2 text-sm">
                                     Your notes,{' '}
@@ -147,7 +219,7 @@ function Dashboard() {
                             <>
                                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-edge bg-surface-2 text-ink-2 text-xs mb-5">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                    Real-time collaboration
+                                    Real-time AI collaboration
                                 </div>
                                 <h1 className="text-3xl font-bold text-ink tracking-tight mb-3 leading-tight">
                                     Notes that think<br />
@@ -157,7 +229,7 @@ function Dashboard() {
                                     </span>
                                 </h1>
                                 <p className="text-ink-4 text-md max-w-sm leading-relaxed">
-                                    Create, share and edit notes with your team — live, no setup required.
+                                    Create, share and edit notes with your team — live, with built-in AI assistance.
                                 </p>
                             </>
                         )}
@@ -168,20 +240,88 @@ function Dashboard() {
                         onAuthRequired={() => handleAuthRequired(null)}
                         onCreate={async (title) => {
                             try {
+                                setActionError('')
                                 const res = await API.post('/notes', { title, content: '' })
                                 setNotes(prev => [res.data.note, ...prev])
-                            } catch (err) { console.log(err) }
+                            } catch (err) {
+                                if (err.response?.status === 401) {
+                                    handleAuthRequired(null)
+                                    return
+                                }
+                                setActionError(err.response?.data?.message || 'Unable to create note.')
+                            }
                         }}
                         onJoin={async (roomId) => {
+                            const normalizedRoomId = roomId.trim().toUpperCase()
                             if (!localStorage.getItem('token')) {
-                                handleAuthRequired(roomId); return
+                                handleAuthRequired(normalizedRoomId); return
                             }
                             try {
-                                await API.post('/notes/join', { roomId })
-                                navigate(`/editor/${roomId}`)
-                            } catch (err) { console.log(err) }
+                                setActionError('')
+                                const res = await API.post('/notes/join', { roomId: normalizedRoomId })
+                                navigate(`/editor/${res.data.roomId || normalizedRoomId}`)
+                            } catch (err) {
+                                if (err.response?.status === 401) {
+                                    handleAuthRequired(normalizedRoomId)
+                                    return
+                                }
+                                setActionError(err.response?.data?.message || 'Unable to join room.')
+                            }
                         }}
                     />
+
+                    {/* ── Search & Filters (Logged-in users) ── */}
+                    {isLoggedIn && !loading && notes.length > 0 && (
+                        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="relative flex-1 sm:max-w-xs">
+                                <input
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Search notes or room codes…"
+                                    className="w-full bg-surface-2 border border-edge text-ink placeholder-ink-3 rounded-xl px-3.5 py-2 text-xs outline-none focus:border-accent transition-colors"
+                                />
+                                {searchQuery && (
+                                    <button
+                                        onClick={() => setSearchQuery('')}
+                                        className="cursor-pointer absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink text-xs"
+                                        aria-label="Clear search"
+                                    >
+                                        ✕
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="flex items-center p-0.5 rounded-xl border border-edge bg-surface-2 self-start sm:self-auto">
+                                {FILTERS.map((filter) => (
+                                    <button
+                                        key={filter.id}
+                                        onClick={() => setActiveFilter(filter.id)}
+                                        className={`cursor-pointer px-3 py-1.5 rounded-[10px] text-[11px] font-medium transition-all ${
+                                            activeFilter === filter.id
+                                                ? 'bg-surface text-ink shadow-xs'
+                                                : 'text-ink-2 hover:text-ink'
+                                        }`}
+                                    >
+                                        {filter.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {actionError && (
+                        <div className="mb-6 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs">
+                            <span>{actionError}</span>
+                            <button
+                                onClick={() => setActionError('')}
+                                className="cursor-pointer text-red-500/80 hover:text-red-500 font-semibold"
+                                aria-label="Dismiss error"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    )}
 
                     {/* ── Notes area ── */}
                     {loading ? (
@@ -193,18 +333,32 @@ function Dashboard() {
                             Loading…
                         </div>
                     ) : !isLoggedIn ? (
-                        /* guests: just hero text + actionbar above */
                         <div className="py-10 text-center">
                             <p className="text-ink-3 text-xs">Sign in to create and view your notes.</p>
                         </div>
                     ) : notes.length === 0 ? (
                         <div className="py-16 text-center">
-                            <p className="text-ink-3 text-md">Starting creating notes...!</p>
+                            <p className="text-ink-3 text-md">Start creating notes!</p>
+                        </div>
+                    ) : filteredNotes.length === 0 ? (
+                        <div className="py-12 text-center space-y-2">
+                            <p className="text-ink-2 text-sm">No notes match your search or filter.</p>
+                            <button
+                                onClick={() => { setSearchQuery(''); setActiveFilter('all') }}
+                                className="cursor-pointer text-xs text-accent hover:underline"
+                            >
+                                Clear filters
+                            </button>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            {notes.map(note => (
-                                <NoteCard key={note._id} note={note} onDelete={deleteNote} />
+                            {filteredNotes.map(note => (
+                                <NoteCard
+                                    key={note._id}
+                                    note={note}
+                                    currentUserId={currentUser?.id}
+                                    onDelete={deleteNote}
+                                />
                             ))}
                         </div>
                     )}
