@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-12-24T12:48:08.350Z",
+  "mode": "deterministic-fallback",
+  "datasetVersion": "2.0.0",
+  "totalCases": 88,
+  "metrics": {
+    "tasks": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 14,
+      "fp": 0,
+      "fn": 0,
+      "tn": 10
+    },
+    "explicitAssigneeAccuracy": 1,
+    "decisions": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 12,
+      "fp": 0,
+      "fn": 0,
+      "tn": 8
+    },
+    "blockers": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "tn": 8
+    },
+    "conflicts": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "tn": 5
+    },
+    "retrieval": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 12,
+      "fp": 0,
+      "fn": 0,
+      "tn": 4,
+      "top1CitationAccuracy": 1
+    }
+  },
+  "byDomain": {
+    "tasks": {
+      "software_dev": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "college_project": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 3
+      },
+      "small_business": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "research": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 3
+      }
+    },
+    "decisions": {
+      "software_dev": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "college_project": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "small_business": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "research": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      }
+    },
+    "blockers": {
+      "software_dev": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "college_project": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "small_business": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      },
+      "research": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "falsePositiveRate": 0,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "tn": 2
+      }
+    }
+  },
+  "failures": {
+    "tasks": [],
+    "decisions": [],
+    "blockers": [],
+    "conflicts": [],
+    "retrieval": []
+  }
+}

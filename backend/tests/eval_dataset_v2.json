@@ -1,0 +1,194 @@
+{
+  "version": "2.0.0",
+  "description": "Manually labelled multi-domain evaluation dataset for SyncSpace AI Intelligence (88 cases across 4 domains and 5 categories).",
+  "taskCases": [
+    { "id": "t-sw-1", "domain": "software_dev", "category": "explicit", "text": "TODO: @Rahul implement JWT refresh middleware by 2026-12-30.", "expected": true, "expectedAssignee": "Rahul" },
+    { "id": "t-sw-2", "domain": "software_dev", "category": "missing_owner", "text": "Action item: fix CORS misconfiguration on staging API.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-sw-3", "domain": "software_dev", "category": "explicit_deadline", "text": "Need to deploy auth service patch before 2027-01-05.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-sw-4", "domain": "software_dev", "category": "relative_date", "text": "Must review database indexing PR tomorrow.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-sw-5", "domain": "software_dev", "category": "completed", "text": "Done: Already merged the navbar refactor PR yesterday.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-sw-6", "domain": "software_dev", "category": "non_task", "text": "The staging server uses Node 24 LTS on Render.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-cp-1", "domain": "college_project", "category": "explicit", "text": "Owner: Priya will complete the literature review section before Friday.", "expected": true, "expectedAssignee": "Priya" },
+    { "id": "t-cp-2", "domain": "college_project", "category": "explicit_deadline", "text": "Need to prepare final presentation slides by 2027-01-10.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-cp-3", "domain": "college_project", "category": "missing_owner", "text": "Submit the project synopsis PDF to the department portal.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-cp-4", "domain": "college_project", "category": "uncertain", "text": "Maybe we could add a dark theme later if we have time.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-cp-5", "domain": "college_project", "category": "completed", "text": "Completed the ER diagram and uploaded it last week.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-cp-6", "domain": "college_project", "category": "non_task", "text": "Our viva panel has three external examiners.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-sb-1", "domain": "small_business", "category": "explicit", "text": "Follow up with Acme customer about the delayed shipment.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-sb-2", "domain": "small_business", "category": "explicit_owner", "text": "Owner: Neha will send revised quotation before Monday.", "expected": true, "expectedAssignee": "Neha" },
+    { "id": "t-sb-3", "domain": "small_business", "category": "missing_owner", "text": "Action item: prepare monthly GST invoice summary.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-sb-4", "domain": "small_business", "category": "completed", "text": "Already sent the refund confirmation email to the client.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-sb-5", "domain": "small_business", "category": "non_task", "text": "Retail store hours are 10 AM to 8 PM Monday through Saturday.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-sb-6", "domain": "small_business", "category": "multi_task", "text": "TODO: Update vendor price list and send confirmation to ops.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-rs-1", "domain": "research", "category": "explicit", "text": "TODO: Run dataset cleaning script before next Tuesday.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-rs-2", "domain": "research", "category": "explicit_owner", "text": "Assigned to: Aarav to complete ablation benchmark by 2027-02-01.", "expected": true, "expectedAssignee": "Aarav" },
+    { "id": "t-rs-3", "domain": "research", "category": "missing_owner", "text": "Need to review baseline citations in Section 2.", "expected": true, "expectedAssignee": "" },
+    { "id": "t-rs-4", "domain": "research", "category": "completed", "text": "Finished collecting survey responses from all 120 participants.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-rs-5", "domain": "research", "category": "non_task", "text": "The dataset contains 4,500 labeled transcripts across four domains.", "expected": false, "expectedAssignee": "" },
+    { "id": "t-rs-6", "domain": "research", "category": "uncertain", "text": "We might explore synthetic augmentation in future work.", "expected": false, "expectedAssignee": "" }
+  ],
+  "decisionCases": [
+    { "id": "d-sw-1", "domain": "software_dev", "category": "confirmed", "text": "Decided to use MongoDB as the primary database because schema flexibility speeds up iteration.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-sw-2", "domain": "software_dev", "category": "proposed", "text": "Proposed migrating the reporting service to PostgreSQL for complex joins.", "expected": true, "expectedStatus": "proposed" },
+    { "id": "d-sw-3", "domain": "software_dev", "category": "rejected_alt", "text": "Agreed to use JWT auth instead of server-side sessions for horizontal scaling.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-sw-4", "domain": "software_dev", "category": "discussion_only", "text": "What do people think about GraphQL vs REST? Let us check latency next week.", "expected": false, "expectedStatus": null },
+    { "id": "d-sw-5", "domain": "software_dev", "category": "non_decision", "text": "Node 24 has built-in fetch support without installing Axios.", "expected": false, "expectedStatus": null },
+    { "id": "d-cp-1", "domain": "college_project", "category": "confirmed", "text": "Agreed to build the frontend in React instead of plain HTML.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-cp-2", "domain": "college_project", "category": "proposed", "text": "Decision: Propose presenting the live demo before the architecture slides.", "expected": true, "expectedStatus": "proposed" },
+    { "id": "d-cp-3", "domain": "college_project", "category": "rejected_alt", "text": "Chosen Tailwind CSS instead of Bootstrap for custom warm styling.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-cp-4", "domain": "college_project", "category": "discussion_only", "text": "Is the professor free on Wednesday or Thursday afternoon?", "expected": false, "expectedStatus": null },
+    { "id": "d-cp-5", "domain": "college_project", "category": "non_decision", "text": "There are four team members in Group 12.", "expected": false, "expectedStatus": null },
+    { "id": "d-sb-1", "domain": "small_business", "category": "confirmed", "text": "Approved offering a 10% loyalty discount for annual renewals.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-sb-2", "domain": "small_business", "category": "proposed", "text": "Proposed switching delivery vendor to BlueDart because current SLA delays are increasing.", "expected": true, "expectedStatus": "proposed" },
+    { "id": "d-sb-3", "domain": "small_business", "category": "confirmed", "text": "Decided to pause weekend ads until inventory restocks.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-sb-4", "domain": "small_business", "category": "non_decision", "text": "Customer satisfaction score remained steady this quarter.", "expected": false, "expectedStatus": null },
+    { "id": "d-sb-5", "domain": "small_business", "category": "discussion_only", "text": "Should we open an evening shift during the festival sale?", "expected": false, "expectedStatus": null },
+    { "id": "d-rs-1", "domain": "research", "category": "confirmed", "text": "Selected transformer baseline over LSTM for ablation comparison because attention captures long context.", "expected": true, "expectedStatus": "confirmed" },
+    { "id": "d-rs-2", "domain": "research", "category": "proposed", "text": "Propose evaluating cosine similarity thresholds across 0.25 and 0.40.", "expected": true, "expectedStatus": "proposed" },
+    { "id": "d-rs-3", "domain": "research", "category": "rejected_alt", "text": "Rejected fine-tuning a 7B model due to insufficient labeled training pairs.", "expected": true, "expectedStatus": "proposed" },
+    { "id": "d-rs-4", "domain": "research", "category": "non_decision", "text": "The paper bibliography currently cites 24 peer-reviewed sources.", "expected": false, "expectedStatus": null },
+    { "id": "d-rs-5", "domain": "research", "category": "discussion_only", "text": "We wondered whether reviewer two will request extra error bars.", "expected": false, "expectedStatus": null }
+  ],
+  "blockerCases": [
+    { "id": "b-sw-1", "domain": "software_dev", "category": "technical_blocker", "text": "Blocked: Staging deployment cannot proceed due to missing OAuth callback secret.", "expected": true },
+    { "id": "b-sw-2", "domain": "software_dev", "category": "dependency", "text": "Analytics dashboard depends on the events schema migration finishing first.", "expected": true },
+    { "id": "b-sw-3", "domain": "software_dev", "category": "info_only", "text": "We resolved the CSS alignment bug in the navbar last month.", "expected": false },
+    { "id": "b-sw-4", "domain": "software_dev", "category": "info_only", "text": "Socket.io connects over WebSockets on port 3000 locally.", "expected": false },
+    { "id": "b-cp-1", "domain": "college_project", "category": "academic_risk", "text": "Risk: Report formatting might cause a delay near submission.", "expected": true },
+    { "id": "b-cp-2", "domain": "college_project", "category": "missing_deliverable", "text": "Blocked waiting on dataset approval from the faculty guide.", "expected": true },
+    { "id": "b-cp-3", "domain": "college_project", "category": "info_only", "text": "Presentation slides use a cream and burnt-orange theme.", "expected": false },
+    { "id": "b-cp-4", "domain": "college_project", "category": "info_only", "text": "Good morning team, see you in the library at 4 PM.", "expected": false },
+    { "id": "b-sb-1", "domain": "small_business", "category": "ops_blocker", "text": "Blocked waiting on supplier invoice approval before dispatch.", "expected": true },
+    { "id": "b-sb-2", "domain": "small_business", "category": "risk", "text": "Risk: Stock shortage may affect Q1 fulfillment commitments.", "expected": true },
+    { "id": "b-sb-3", "domain": "small_business", "category": "followup_not_blocker", "text": "Follow up with Acme customer about the delayed shipment.", "expected": false },
+    { "id": "b-sb-4", "domain": "small_business", "category": "info_only", "text": "Two new retail partners joined our distribution network.", "expected": false },
+    { "id": "b-rs-1", "domain": "research", "category": "limitation", "text": "Limitation: Current sample size is small and introduces variance risk.", "expected": true },
+    { "id": "b-rs-2", "domain": "research", "category": "blocker", "text": "Blocked: GPU cluster quota exceeded; cannot run new training jobs.", "expected": true },
+    { "id": "b-rs-3", "domain": "research", "category": "info_only", "text": "Evaluation scripts store metrics in structured JSON.", "expected": false },
+    { "id": "b-rs-4", "domain": "research", "category": "info_only", "text": "The lab seminar meets every Thursday at 3 PM.", "expected": false }
+  ],
+  "conflictCases": [
+    {
+      "id": "c-1",
+      "domain": "software_dev",
+      "category": "direct_contradiction",
+      "historical": { "title": "Use MongoDB as primary database", "description": "MongoDB will be used for all workspace records.", "reasoning": "Schema flexibility", "supportingEvidence": "Decided to use MongoDB as primary database." },
+      "candidate": { "title": "Migrate primary database to PostgreSQL", "description": "Switch workspace storage to PostgreSQL for relational reporting.", "supportingEvidence": "We should migrate to PostgreSQL instead of MongoDB." },
+      "shouldFlag": true
+    },
+    {
+      "id": "c-2",
+      "domain": "software_dev",
+      "category": "auth_contradiction",
+      "historical": { "title": "Use stateless JWT authentication", "description": "API authenticates requests using JWT bearer tokens.", "reasoning": "Stateless scaling", "supportingEvidence": "Agreed to use JWT auth." },
+      "candidate": { "title": "Switch auth to server-side session cookies", "description": "Replace JWT tokens with session cookies.", "supportingEvidence": "Replace JWT with session cookies." },
+      "shouldFlag": true
+    },
+    {
+      "id": "c-3",
+      "domain": "software_dev",
+      "category": "non_conflict",
+      "historical": { "title": "Use MongoDB as primary database", "description": "MongoDB stores workspace documents.", "reasoning": "Flexible schema", "supportingEvidence": "Decided to use MongoDB." },
+      "candidate": { "title": "Add hover transitions to buttons", "description": "Use 150ms CSS transitions on toolbar buttons.", "supportingEvidence": "Approved button hover transition." },
+      "shouldFlag": false
+    },
+    {
+      "id": "c-4",
+      "domain": "college_project",
+      "category": "direct_contradiction",
+      "historical": { "title": "Build frontend with React", "description": "Use React and Vite for UI.", "reasoning": "Component reuse", "supportingEvidence": "Agreed on React frontend." },
+      "candidate": { "title": "Switch frontend to Angular", "description": "Migrate the student portal UI to Angular.", "supportingEvidence": "Should we switch from React to Angular?" },
+      "shouldFlag": true
+    },
+    {
+      "id": "c-5",
+      "domain": "college_project",
+      "category": "non_conflict",
+      "historical": { "title": "Build frontend with React", "description": "Use React and Vite for UI.", "reasoning": "Component reuse", "supportingEvidence": "Agreed on React frontend." },
+      "candidate": { "title": "Schedule viva rehearsal", "description": "Practice presentation slides on Tuesday.", "supportingEvidence": "Agreed to rehearse on Tuesday." },
+      "shouldFlag": false
+    },
+    {
+      "id": "c-6",
+      "domain": "small_business",
+      "category": "possible_contradiction",
+      "historical": { "title": "Keep Express backend on Render", "description": "Host production API on Render web service.", "reasoning": "WebSocket support", "supportingEvidence": "Decided to deploy backend on Render." },
+      "candidate": { "title": "Migrate backend from Render to Railway", "description": "Move API hosting to Railway to reduce cold starts.", "supportingEvidence": "Migrate backend to Railway instead of Render." },
+      "shouldFlag": true
+    },
+    {
+      "id": "c-7",
+      "domain": "small_business",
+      "category": "non_conflict",
+      "historical": { "title": "Pause weekend ads", "description": "Pause social media ads until restock.", "reasoning": "Low inventory", "supportingEvidence": "Decided to pause weekend ads." },
+      "candidate": { "title": "Order new packaging boxes", "description": "Approve 500 corrugated shipping boxes.", "supportingEvidence": "Approved packaging order." },
+      "shouldFlag": false
+    },
+    {
+      "id": "c-8",
+      "domain": "research",
+      "category": "direct_contradiction",
+      "historical": { "title": "Use REST API for experiment telemetry", "description": "Metrics uploaded via REST endpoints.", "reasoning": "Simplicity", "supportingEvidence": "Decided to use REST." },
+      "candidate": { "title": "Replace REST with gRPC for telemetry", "description": "Switch experiment upload protocol to gRPC.", "supportingEvidence": "Replace REST with gRPC for streaming telemetry." },
+      "shouldFlag": true
+    },
+    {
+      "id": "c-9",
+      "domain": "research",
+      "category": "non_conflict",
+      "historical": { "title": "Use transformer baseline", "description": "Compare against transformer baseline.", "reasoning": "Long-context attention", "supportingEvidence": "Selected transformer baseline." },
+      "candidate": { "title": "Export charts as SVG", "description": "Render paper figures in SVG format.", "supportingEvidence": "Agreed to export SVG plots." },
+      "shouldFlag": false
+    },
+    {
+      "id": "c-10",
+      "domain": "software_dev",
+      "category": "possible_contradiction",
+      "historical": { "title": "Keep monolith architecture", "description": "Maintain single Express service for MVP.", "reasoning": "Operational simplicity", "supportingEvidence": "Decided on monolith for v1." },
+      "candidate": { "title": "Move billing into microservices", "description": "Split billing module away from monolith into microservices.", "supportingEvidence": "Consider microservices instead of monolith." },
+      "shouldFlag": true
+    },
+    {
+      "id": "c-11",
+      "domain": "software_dev",
+      "category": "incomplete_context",
+      "historical": { "title": "Use MongoDB for notes", "description": "Store note content in MongoDB.", "reasoning": "Existing stack", "supportingEvidence": "MongoDB stores notes." },
+      "candidate": { "title": "Add Markdown preview", "description": "Render note markdown with react-markdown.", "supportingEvidence": "Approved markdown preview." },
+      "shouldFlag": false
+    },
+    {
+      "id": "c-12",
+      "domain": "research",
+      "category": "possible_contradiction",
+      "historical": { "title": "Use SQLite for local caching", "description": "Store local evaluation cache in SQLite.", "reasoning": "Zero setup", "supportingEvidence": "Chose SQLite cache." },
+      "candidate": { "title": "Switch evaluation cache to MySQL", "description": "Replace SQLite with MySQL for shared lab access.", "supportingEvidence": "Switch cache from SQLite to MySQL." },
+      "shouldFlag": true
+    }
+  ],
+  "retrievalCases": [
+    { "id": "r-1", "query": "authentication architecture JWT oauth", "expectedDocId": "auth", "shouldMatch": true },
+    { "id": "r-2", "query": "database MongoDB schema flexibility", "expectedDocId": "db", "shouldMatch": true },
+    { "id": "r-3", "query": "staging deployment OAuth callback blocker", "expectedDocId": "deploy", "shouldMatch": true },
+    { "id": "r-4", "query": "college viva presentation slides deadline", "expectedDocId": "college", "shouldMatch": true },
+    { "id": "r-5", "query": "vendor BlueDart SLA shipment delay", "expectedDocId": "biz", "shouldMatch": true },
+    { "id": "r-6", "query": "transformer baseline LSTM ablation", "expectedDocId": "research", "shouldMatch": true },
+    { "id": "r-7", "query": "JWT refresh middleware Rahul", "expectedDocId": "auth", "shouldMatch": true },
+    { "id": "r-8", "query": "literature review Friday Priya", "expectedDocId": "college", "shouldMatch": true },
+    { "id": "r-9", "query": "PostgreSQL reporting analytics migration", "expectedDocId": "db", "shouldMatch": true },
+    { "id": "r-10", "query": "supplier invoice approval dispatch", "expectedDocId": "biz", "shouldMatch": true },
+    { "id": "r-11", "query": "sample size variance limitation", "expectedDocId": "research", "shouldMatch": true },
+    { "id": "r-12", "query": "Render port 10000 CORS Vercel", "expectedDocId": "deploy", "shouldMatch": true },
+    { "id": "r-13", "query": "kubernetes helm chart terraform aws eks", "expectedDocId": null, "shouldMatch": false },
+    { "id": "r-14", "query": "payroll tax filing employee benefits", "expectedDocId": null, "shouldMatch": false },
+    { "id": "r-15", "query": "quantum computing qubit entanglement", "expectedDocId": null, "shouldMatch": false },
+    { "id": "r-16", "query": "ios swiftui coredata xcode signing", "expectedDocId": null, "shouldMatch": false }
+  ],
+  "retrievalCorpus": [
+    { "id": "auth", "title": "Authentication Architecture", "text": "Agreed to use JWT bearer tokens and Google OAuth via Passport.js. TODO: @Rahul implement JWT refresh middleware by 2026-12-30." },
+    { "id": "db", "title": "Database Decisions", "text": "Decided to use MongoDB as the primary database for schema flexibility. Proposed migrating to PostgreSQL for reporting analytics." },
+    { "id": "deploy", "title": "Deployment Runbook", "text": "Backend runs on Render port 10000 with CORS configured for Vercel. Blocked: staging deployment missing OAuth callback secret." },
+    { "id": "college", "title": "Final Year Project Plan", "text": "Priya will finish the literature review before Friday. Prepare presentation slides for the college viva deadline." },
+    { "id": "biz", "title": "Operations Follow-ups", "text": "Follow up with Acme customer on shipment delay. Proposed switching vendor to BlueDart due to SLA. Waiting on supplier invoice approval before dispatch." },
+    { "id": "research", "title": "Experiment Notes", "text": "Selected transformer baseline over LSTM for ablation study. Limitation: small sample size introduces variance risk." }
+  ]
+}
