@@ -315,12 +315,29 @@ const getWorkspaceUsage = async (req, res) => {
                 $group: {
                     _id: null,
                     totalCalls: { $sum: 1 },
+                    failedCalls: {
+                        $sum: { $cond: [{ $eq: ['$status', 'error'] }, 1, 0] }
+                    },
                     totalPromptTokens: { $sum: '$promptTokens' },
                     totalCandidateTokens: { $sum: '$candidateTokens' },
                     totalTokens: { $sum: '$totalTokens' },
                     avgDurationMs: { $avg: '$durationMs' }
                 }
             }
+        ])
+
+        const byModel = await AIUsage.aggregate([
+            { $match: { workspace: wsResult.workspace._id } },
+            {
+                $group: {
+                    _id: { model: '$returnedModel', operation: '$operation' },
+                    calls: { $sum: 1 },
+                    errors: { $sum: { $cond: [{ $eq: ['$status', 'error'] }, 1, 0] } },
+                    tokens: { $sum: '$totalTokens' },
+                    avgDurationMs: { $avg: '$durationMs' }
+                }
+            },
+            { $sort: { calls: -1 } }
         ])
 
         const recent = await AIUsage.find({ workspace: wsResult.workspace._id })
@@ -331,11 +348,13 @@ const getWorkspaceUsage = async (req, res) => {
         return res.status(200).json({
             summary: summary || {
                 totalCalls: 0,
+                failedCalls: 0,
                 totalPromptTokens: 0,
                 totalCandidateTokens: 0,
                 totalTokens: 0,
                 avgDurationMs: 0
             },
+            byModel,
             recent
         })
     } catch (error) {

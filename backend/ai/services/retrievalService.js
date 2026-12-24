@@ -12,6 +12,7 @@ const {
     isEmbeddingConfigured,
     getActiveEmbeddingConfig
 } = require('./embeddingService')
+const { recordAiUsage } = require('./usageLogger')
 
 const CHUNK_MAX_CHARS = 900
 const CHUNK_OVERLAP_CHARS = 120
@@ -105,6 +106,7 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
     // Optional Atlas Vector Search path when explicitly configured
     const atlasIndex = process.env.ATLAS_VECTOR_INDEX?.trim()
     let vectorHits = []
+    const searchStart = Date.now()
     if (atlasIndex && queryVec.length === activeEmbed.dimensions) {
         try {
             vectorHits = await KnowledgeChunk.aggregate([
@@ -132,7 +134,25 @@ const searchWorkspaceKnowledge = async ({ workspaceId, query, limit = 8 }) => {
                     }
                 }
             ])
+            recordAiUsage({
+                workspace: workspaceId,
+                operation: 'vector_search',
+                requestedModel: activeEmbed.model,
+                returnedModel: atlasIndex,
+                mode: 'gemini',
+                durationMs: Date.now() - searchStart,
+                status: 'ok'
+            })
         } catch {
+            recordAiUsage({
+                workspace: workspaceId,
+                operation: 'vector_search',
+                requestedModel: activeEmbed.model,
+                returnedModel: atlasIndex,
+                mode: 'fallback',
+                durationMs: Date.now() - searchStart,
+                status: 'error'
+            })
             vectorHits = []
         }
     }
