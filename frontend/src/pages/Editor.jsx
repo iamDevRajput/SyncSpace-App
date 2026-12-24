@@ -11,6 +11,7 @@ function Editor() {
     const navigate = useNavigate()
     const [title, setTitle] = useState('')
     const [content, setContent] = useState('')
+    const [workspaceId, setWorkspaceId] = useState(null)
     const [onlineUsers, setOnlineUsers] = useState(1)
     const [saveStatus, setSaveStatus] = useState('saved') // 'idle' | 'unsaved' | 'saving' | 'saved' | 'error'
     const [copied, setCopied] = useState(false)
@@ -98,6 +99,7 @@ function Editor() {
                 const loadedContent = res.data.content || ''
                 setTitle(loadedTitle)
                 setContent(loadedContent)
+                setWorkspaceId(res.data.workspace || null)
                 latestDraftRef.current = { title: loadedTitle, content: loadedContent }
                 lastSavedRef.current = { title: loadedTitle, content: loadedContent }
                 setSaveStatus('saved')
@@ -427,6 +429,7 @@ function Editor() {
                     isOpen={aiOpen}
                     onClose={() => setAiOpen(false)}
                     roomId={roomId}
+                    workspaceId={workspaceId}
                     title={title}
                     content={content}
                     activeTab={aiTab}

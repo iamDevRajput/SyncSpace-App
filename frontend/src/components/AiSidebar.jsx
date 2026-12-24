@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
     getAiStatus,
     summarizeNote,
@@ -6,6 +7,7 @@ import {
     suggestTitles,
     chatWithNote
 } from '../api/ai'
+import { extractWorkspaceIntelligence } from '../api/intelligence'
 
 const TABS = [
     { id: 'chat', label: 'Ask AI' },
@@ -42,6 +44,7 @@ function AiSidebar({
     isOpen,
     onClose,
     roomId,
+    workspaceId,
     title,
     content,
     activeTab,
@@ -50,8 +53,10 @@ function AiSidebar({
     onReplaceContent,
     onApplyTitle
 }) {
+    const navigate = useNavigate()
     const [aiMode, setAiMode] = useState(null)
     const [loading, setLoading] = useState(false)
+    const [extracting, setExtracting] = useState(false)
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
 
@@ -239,6 +244,37 @@ function AiSidebar({
                     </button>
                 ))}
             </div>
+
+            {workspaceId && (
+                <div className="px-3 py-2 border-b border-edge bg-surface-2/60 flex items-center justify-between gap-2">
+                    <button
+                        onClick={async () => {
+                            setExtracting(true)
+                            setError('')
+                            setNotice('')
+                            try {
+                                const res = await extractWorkspaceIntelligence(workspaceId, { roomId, force: true })
+                                const t = res.data.totals || {}
+                                setNotice(`Extracted: +${t.tasksCreated || 0} tasks, +${t.decisionsCreated || 0} decisions, +${t.insightsCreated || 0} blockers/conflicts.`)
+                            } catch (err) {
+                                setError(err.response?.data?.message || 'Extraction failed.')
+                            } finally {
+                                setExtracting(false)
+                            }
+                        }}
+                        disabled={extracting}
+                        className="cursor-pointer px-2.5 py-1 rounded-lg bg-surface border border-edge text-[11px] font-medium text-ink hover:border-accent disabled:opacity-40"
+                    >
+                        {extracting ? 'Extracting…' : 'Extract Intelligence'}
+                    </button>
+                    <button
+                        onClick={() => navigate(`/workspace/${workspaceId}/intelligence`)}
+                        className="cursor-pointer text-[11px] text-accent hover:underline"
+                    >
+                        Open Hub →
+                    </button>
+                </div>
+            )}
 
             {/* Notice / Error */}
             {(notice || error) && (

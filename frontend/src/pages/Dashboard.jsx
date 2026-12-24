@@ -6,6 +6,8 @@ import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import ActionBar from '../components/ActionBar'
 import LoginModal from '../components/LoginModal'
+import WorkspaceModal from '../components/WorkspaceModal'
+import { listWorkspaces, getWorkspaceDashboard } from '../api/intelligence'
 
 const WORK_PHRASES = ['all in one place.', 'always in sync.', 'ready when you are.']
 
@@ -17,6 +19,10 @@ const FILTERS = [
 
 function Dashboard() {
     const [notes, setNotes] = useState([])
+    const [workspaces, setWorkspaces] = useState([])
+    const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('all') // 'all' | 'personal' | workspaceId
+    const [wsDashboard, setWsDashboard] = useState(null)
+    const [showWorkspaceModal, setShowWorkspaceModal] = useState(false)
     const [currentUser, setCurrentUser] = useState(null)
     const [loading, setLoading] = useState(true)
     const [showLoginModal, setShowLoginModal] = useState(false)
@@ -107,18 +113,31 @@ function Dashboard() {
                 setLoading(false)
                 return
             }
-            const [notesRes, meRes] = await Promise.all([
-                API.get('/notes'),
-                API.get('/auth/me').catch(() => null)
+            const [notesRes, meRes, wsRes] = await Promise.all([
+                API.get('/notes', {
+                    params: selectedWorkspaceId !== 'all' ? { workspaceId: selectedWorkspaceId } : {}
+                }),
+                API.get('/auth/me').catch(() => null),
+                listWorkspaces().catch(() => ({ data: { workspaces: [] } }))
             ])
             setNotes(notesRes.data)
+            setWorkspaces(wsRes.data?.workspaces || [])
             if (meRes?.data?.user) {
                 setCurrentUser(meRes.data.user)
+            }
+            if (selectedWorkspaceId !== 'all' && selectedWorkspaceId !== 'personal') {
+                getWorkspaceDashboard(selectedWorkspaceId)
+                    .then((res) => setWsDashboard(res.data))
+                    .catch(() => setWsDashboard(null))
+            } else {
+                setWsDashboard(null)
             }
             setActionError('')
         } catch (err) {
             if (err.response?.status === 401) {
                 setNotes([])
+                setWorkspaces([])
+                setWsDashboard(null)
                 setCurrentUser(null)
                 handleAuthRequired(null)
             } else {
@@ -127,7 +146,7 @@ function Dashboard() {
         } finally {
             setLoading(false)
         }
-    }, [handleAuthRequired])
+    }, [handleAuthRequired, selectedWorkspaceId])
 
     useEffect(() => { fetchWorkspace() }, [fetchWorkspace])
 
@@ -235,13 +254,93 @@ function Dashboard() {
                         )}
                     </div>
 
+                    {/* ── Workspace Switcher (Logged-in users) ── */}
+                    {isLoggedIn && (
+                        <div className="mb-6 flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    onClick={() => setSelectedWorkspaceId('all')}
+                                    className={`cursor-pointer px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                                        selectedWorkspaceId === 'all'
+                                            ? 'bg-ink text-surface border-ink'
+                                            : 'bg-surface-2 border-edge text-ink-2 hover:text-ink'
+                                    }`}
+                                >
+                                    All Notes
+                                </button>
+                                <button
+                                    onClick={() => setSelectedWorkspaceId('personal')}
+                                    className={`cursor-pointer px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                                        selectedWorkspaceId === 'personal'
+                                            ? 'bg-ink text-surface border-ink'
+                                            : 'bg-surface-2 border-edge text-ink-2 hover:text-ink'
+                                    }`}
+                                >
+                                    Personal
+                                </button>
+                                {workspaces.map((ws) => (
+                                    <button
+                                        key={ws._id}
+                                        onClick={() => setSelectedWorkspaceId(ws._id)}
+                                        className={`cursor-pointer px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                                            selectedWorkspaceId === ws._id
+                                                ? 'bg-accent text-accent-fg border-accent'
+                                                : 'bg-surface-2 border-edge text-ink-2 hover:text-ink'
+                                        }`}
+                                    >
+                                        {ws.name}
+                                    </button>
+                                ))}
+                                <button
+                                    onClick={() => setShowWorkspaceModal(true)}
+                                    className="cursor-pointer px-3 py-1.5 rounded-full text-xs font-medium border border-dashed border-ink-3 text-ink-2 hover:text-ink hover:border-ink"
+                                >
+                                    + Workspace
+                                </button>
+                            </div>
+
+                            {wsDashboard && (
+                                <div className="p-4 rounded-2xl bg-surface-2 border border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                                        <span className="font-semibold text-ink">
+                                            {wsDashboard.domainProfile?.shortLabel}
+                                        </span>
+                                        <span className="text-ink-2">
+                                            <strong className="text-ink">{wsDashboard.metrics.pendingTasks}</strong> pending tasks
+                                        </span>
+                                        <span className="text-ink-2">
+                                            <strong className="text-ink">{wsDashboard.metrics.decisionsAwaitingReview}</strong> decisions awaiting review
+                                        </span>
+                                        <span className="text-ink-2">
+                                            <strong className="text-ink">{wsDashboard.metrics.openBlockers + wsDashboard.metrics.potentialConflicts}</strong> blockers/conflicts
+                                        </span>
+                                    </div>
+                                    <button
+                                        onClick={() => navigate(`/workspace/${selectedWorkspaceId}/intelligence`)}
+                                        className="cursor-pointer h-8 px-4 rounded-full text-xs font-semibold bg-accent text-accent-fg hover:bg-accent-hover self-start sm:self-auto"
+                                    >
+                                        Open Intelligence Hub →
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {/* ── ActionBar ── */}
                     <ActionBar
                         onAuthRequired={() => handleAuthRequired(null)}
                         onCreate={async (title) => {
                             try {
                                 setActionError('')
-                                const res = await API.post('/notes', { title, content: '' })
+                                const workspaceIdPayload =
+                                    selectedWorkspaceId !== 'all' && selectedWorkspaceId !== 'personal'
+                                        ? selectedWorkspaceId
+                                        : null
+                                const res = await API.post('/notes', {
+                                    title,
+                                    content: '',
+                                    ...(workspaceIdPayload ? { workspaceId: workspaceIdPayload } : {})
+                                })
                                 setNotes(prev => [res.data.note, ...prev])
                             } catch (err) {
                                 if (err.response?.status === 401) {
@@ -372,6 +471,15 @@ function Dashboard() {
                     onSuccess={handleLoginSuccess}
                     pendingRoomId={pendingRoomId}
                     initialError={loginError}
+                />
+
+                <WorkspaceModal
+                    isOpen={showWorkspaceModal}
+                    onClose={() => setShowWorkspaceModal(false)}
+                    onSaved={(ws) => {
+                        setSelectedWorkspaceId(ws._id)
+                        fetchWorkspace()
+                    }}
                 />
             </div>
         </div>
