@@ -59,7 +59,7 @@ Existing personal/collaborator notes (`workspace: null`) remain completely backw
    - Compares newly extracted decisions against historical workspace decisions to flag potential contradictions (e.g., MongoDB vs. PostgreSQL) for human review.
 4. **Knowledge Intelligence & RAG Assistant (`KnowledgeChunk`, `AIConversation`)**
    - Chunks and indexes workspace notes with SHA-256 content-hash deduplication to skip redundant re-embedding.
-   - Permission-aware retrieval supporting optional **MongoDB Atlas Vector Search** (`ATLAS_VECTOR_INDEX`), hybrid Gemini embedding cosine similarity (`text-embedding-004`), and lexical token-overlap fallback.
+   - Permission-aware retrieval supporting optional **MongoDB Atlas Vector Search** (`ATLAS_VECTOR_INDEX`), hybrid Gemini embedding cosine similarity (`gemini-embedding-2`, `768` dims), and lexical token-overlap fallback.
    - Evidence-backed Workspace AI Assistant returning clickable `[S1]`, `[S2]` source citations linking straight to `/editor/:roomId`.
 
 ---
@@ -115,8 +115,9 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_CALLBACK_URL=http://localhost:3000/api/auth/google/callback
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
-GEMINI_EMBEDDING_MODEL=text-embedding-004
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_EMBEDDING_MODEL=gemini-embedding-2
+GEMINI_EMBEDDING_DIMENSIONS=768
 ATLAS_VECTOR_INDEX=
 ```
 

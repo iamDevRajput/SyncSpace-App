@@ -15,8 +15,9 @@
 | `CLIENT_URL` | Yes | Frontend origin for CORS & OAuth redirects (e.g. `https://syncspace-app-three.vercel.app`) |
 | `PORT` | Auto | Provided by Render (`process.env.PORT \|\| 3000`) |
 | `GEMINI_API_KEY` | Optional | Enables live Gemini LLM extraction, Q&A & embeddings (graceful fallback if omitted) |
-| `GEMINI_MODEL` | Optional | Defaults to `gemini-2.5-flash` |
-| `GEMINI_EMBEDDING_MODEL` | Optional | Defaults to `text-embedding-004` (`768` dims) |
+| `GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite` (stable low-cost model) |
+| `GEMINI_EMBEDDING_MODEL` | Optional | Defaults to `gemini-embedding-2` |
+| `GEMINI_EMBEDDING_DIMENSIONS` | Optional | Defaults to `768` (native `gemini-embedding-2` default is `3072`) |
 | `ATLAS_VECTOR_INDEX` | Optional | Atlas Vector Search index name on `knowledgechunks` collection |
 | `GOOGLE_CLIENT_ID` | Optional | Google OAuth 2.0 client ID |
 | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth 2.0 client secret |
@@ -30,7 +31,7 @@
 
 ## MongoDB Atlas Vector Search Setup (Optional)
 
-Create a Vector Search index on the `knowledgechunks` collection (matching `GEMINI_EMBEDDING_MODEL=text-embedding-004`):
+Create a Vector Search index on the `knowledgechunks` collection (matching `GEMINI_EMBEDDING_MODEL=gemini-embedding-2`, `GEMINI_EMBEDDING_DIMENSIONS=768`):
 
 ```json
 {
@@ -44,9 +45,24 @@ Create a Vector Search index on the `knowledgechunks` collection (matching `GEMI
     {
       "type": "filter",
       "path": "workspace"
+    },
+    {
+      "type": "filter",
+      "path": "embeddingModel"
+    },
+    {
+      "type": "filter",
+      "path": "embeddingDimensions"
     }
   ]
 }
+```
+
+When migrating existing `KnowledgeChunk` records to a new embedding model or dimension:
+```bash
+cd backend
+node scripts/reindex_knowledge.js --dry-run
+node scripts/reindex_knowledge.js
 ```
 
 Set `ATLAS_VECTOR_INDEX` in Render to the created index name.

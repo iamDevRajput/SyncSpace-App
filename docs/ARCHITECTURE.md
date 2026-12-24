@@ -43,7 +43,8 @@ Existing personal/collaborator notes (`workspace: null`) remain fully supported.
 
 1. Note text is chunked (`900` chars max, `120` char overlap, capped at `40` chunks/note).
 2. SHA-256 `contentHash` (`title + content`) prevents redundant re-indexing and re-embedding when content has not changed.
-3. When `GEMINI_API_KEY` is configured, `text-embedding-004` (`768` dimensions) generates vector embeddings cached in memory and stored on `KnowledgeChunk.embedding`.
+3. When `GEMINI_API_KEY` is configured, `gemini-embedding-2` (default `768` dimensions, configurable via `GEMINI_EMBEDDING_DIMENSIONS`; API native default is `3072`) generates vector embeddings cached in memory and stored on `KnowledgeChunk.embedding` alongside `embeddingModel` and `embeddingDimensions`.
+4. Vector search never mixes embeddings from different models or dimensions. Run `node backend/scripts/reindex_knowledge.js` when changing embedding models.
 4. Queries run strictly scoped to `workspace`:
    - Uses `$vectorSearch` when `ATLAS_VECTOR_INDEX` is configured and query embeddings exist.
    - Falls back to hybrid in-process cosine similarity (`0.7 * semantic + 0.3 * lexical`) when stored embeddings exist.
