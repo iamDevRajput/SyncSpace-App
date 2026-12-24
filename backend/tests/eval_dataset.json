@@ -1,0 +1,86 @@
+{
+  "extractionCases": [
+    {
+      "id": "sw-1",
+      "domain": "software_dev",
+      "content": "Decided to use MongoDB as the primary database because schema flexibility speeds up iteration instead of PostgreSQL.\nTODO: @Rahul implement JWT refresh middleware by 2026-12-30.\nBlocked: Staging deployment cannot proceed due to missing OAuth callback secret.",
+      "expected": {
+        "tasks": 1,
+        "decisions": 1,
+        "blockers": 1
+      }
+    },
+    {
+      "id": "college-1",
+      "domain": "college_project",
+      "content": "Owner: Priya will complete the literature review section before Friday.\nNeed to prepare presentation slides by 2027-01-10.\nAgreed to build the frontend in React instead of plain HTML.\nRisk: Report formatting might cause a delay near submission.",
+      "expected": {
+        "tasks": 2,
+        "decisions": 1,
+        "blockers": 1
+      }
+    },
+    {
+      "id": "business-1",
+      "domain": "small_business",
+      "content": "Follow up with Acme customer about the delayed shipment.\nProposed switching delivery vendor to BlueDart because current SLA delays are increasing.\nBlocked waiting on supplier invoice approval.",
+      "expected": {
+        "tasks": 1,
+        "decisions": 1,
+        "blockers": 1
+      }
+    },
+    {
+      "id": "research-1",
+      "domain": "research",
+      "content": "Selected transformer baseline over LSTM for ablation comparison because attention captures long context.\nTODO: Run dataset cleaning script before next lab meeting.\nLimitation: Current sample size is small and introduces variance risk.",
+      "expected": {
+        "tasks": 1,
+        "decisions": 1,
+        "blockers": 1
+      }
+    },
+    {
+      "id": "noise-1",
+      "domain": "software_dev",
+      "content": "Good morning team. Hope everyone had a great weekend. Coffee machine is fixed on the second floor.",
+      "expected": {
+        "tasks": 0,
+        "decisions": 0,
+        "blockers": 0
+      }
+    }
+  ],
+  "conflictCases": [
+    {
+      "id": "conflict-db",
+      "historical": {
+        "title": "Use MongoDB as primary database",
+        "description": "We decided to use MongoDB as the primary database for all workspace records.",
+        "reasoning": "Schema flexibility",
+        "supportingEvidence": "Decided to use MongoDB as the primary database."
+      },
+      "candidate": {
+        "title": "Migrate reporting storage to PostgreSQL",
+        "description": "We should migrate to PostgreSQL for reporting analytics.",
+        "supportingEvidence": "We should migrate to PostgreSQL for reporting."
+      },
+      "shouldFlag": true
+    },
+    {
+      "id": "no-conflict-ui",
+      "historical": {
+        "title": "Use MongoDB as primary database",
+        "description": "We decided to use MongoDB as the primary database.",
+        "reasoning": "Schema flexibility",
+        "supportingEvidence": "Decided to use MongoDB as primary DB."
+      },
+      "candidate": {
+        "title": "Add dark contrast button hover",
+        "description": "Update button hover transition to 150ms.",
+        "supportingEvidence": "Approved button hover transition styling."
+      },
+      "shouldFlag": false
+    }
+  ]
+}
