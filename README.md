@@ -139,6 +139,7 @@ cd frontend && npm install && npm run dev
 
 # Automated Tests & Evaluation
 cd backend
+node tests/test_ai_client.js
 node tests/run_eval.js
 node tests/verify_platform.mjs
 
@@ -146,11 +147,18 @@ node tests/verify_platform.mjs
 cd frontend && npm run lint && npm run build
 ```
 
+## Documentation
+
+- [Architecture Guide](./docs/ARCHITECTURE.md)
+- [AI Evaluation Report](./docs/AI_EVALUATION.md)
+- [Security Overview](./docs/SECURITY.md)
+- [Deployment & Atlas Vector Search Guide](./docs/DEPLOYMENT.md)
+
 ---
 
 ## Known Limitations
 - **Live LLM / Vector Search**: When `GEMINI_API_KEY` and `ATLAS_VECTOR_INDEX` are omitted, SyncSpace uses deterministic local extraction and lexical/token-overlap retrieval fallbacks. Live Gemini extraction accuracy and Atlas Vector Search performance require configuring those credentials.
-- **Fallback Blocker Heuristic**: In the local evaluation benchmark (`backend/tests/eval_dataset.json`), `"delayed shipment"` triggered a blocker false positive (Blockers Precision `0.80`, Recall `1.00`, F1 `0.89`). All extracted items require human confirmation.
+- **In-Sample Fallback Metrics**: The 88-case evaluation report (`backend/tests/eval_report.json`) reflects deterministic fallback heuristics tuned after baseline error analysis, not live Gemini LLM accuracy on unseen production notes. All extracted items require human confirmation (`pending_review`).
 - **Sync Conflict Model**: Real-time editor sync uses full-payload last-write-wins over Socket.io rather than CRDTs (Yjs).
 
 ---
