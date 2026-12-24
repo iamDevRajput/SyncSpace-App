@@ -1,14 +1,33 @@
 const Note = require('../models/Note')
-const { normalizeRoomId, hasNoteAccess } = require('../utils/noteAccess')
+const Workspace = require('../models/Workspace')
+const { normalizeRoomId, hasNoteAccess, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
+const { isValidObjectId, hasWorkspaceAccess } = require('../utils/workspaceAccess')
 
 const createNote = async (req, res) => {
     try {
         const userId = req.user?.id
         const title = typeof req.body.title === 'string' ? req.body.title.trim() : ''
         const content = typeof req.body.content === 'string' ? req.body.content : ''
+        const rawWorkspaceId = req.body.workspaceId || req.body.workspace || null
 
         if (!title) {
             return res.status(400).json({ message: 'Title is required' })
+        }
+
+        let workspaceId = null
+        if (rawWorkspaceId) {
+            if (!userId) {
+                return res.status(401).json({ message: 'Sign in required to create workspace notes' })
+            }
+            if (!isValidObjectId(rawWorkspaceId)) {
+                return res.status(400).json({ message: 'Invalid workspace ID' })
+            }
+            const workspace = await Workspace.findOne({ _id: rawWorkspaceId, archived: false })
+                .select('owner members')
+            if (!workspace || !hasWorkspaceAccess(workspace, userId)) {
+                return res.status(403).json({ message: 'Access denied for this workspace' })
+            }
+            workspaceId = workspace._id
         }
 
         const roomId = Math.random().toString(36).substring(2, 8).toUpperCase()
@@ -18,7 +37,8 @@ const createNote = async (req, res) => {
             content,
             owner: userId || null,
             collaborators: [],
-            roomId
+            roomId,
+            workspace: workspaceId
         })
         return res.status(201).json({ note })
     } catch (error) {
@@ -34,10 +54,36 @@ const getAllNotes = async (req, res) => {
             return res.status(200).json([])
         }
 
-        const notes = await Note.find({
-            $or: [{ owner: userId }, { collaborators: userId }]
-        }).sort({ updatedAt: -1 })
+        const query = { archived: { $ne: true } }
+        if (req.query.workspaceId) {
+            if (req.query.workspaceId === 'personal') {
+                query.workspace = null
+                query.$or = [{ owner: userId }, { collaborators: userId }]
+            } else {
+                if (!isValidObjectId(req.query.workspaceId)) {
+                    return res.status(400).json({ message: 'Invalid workspace ID' })
+                }
+                const workspace = await Workspace.findOne({ _id: req.query.workspaceId, archived: false })
+                    .select('owner members')
+                if (!workspace || !hasWorkspaceAccess(workspace, userId)) {
+                    return res.status(403).json({ message: 'Access denied for this workspace' })
+                }
+                query.workspace = workspace._id
+            }
+        } else {
+            const memberWorkspaces = await Workspace.find({
+                archived: false,
+                $or: [{ owner: userId }, { 'members.user': userId }]
+            }).select('_id')
+            const wsIds = memberWorkspaces.map((w) => w._id)
+            query.$or = [
+                { owner: userId },
+                { collaborators: userId },
+                ...(wsIds.length > 0 ? [{ workspace: { $in: wsIds } }] : [])
+            ]
+        }
 
+        const notes = await Note.find(query).sort({ updatedAt: -1 })
         return res.status(200).json(notes)
     } catch (error) {
         console.error('Get Notes Error', error)
@@ -55,7 +101,8 @@ const getNoteById = async (req, res) => {
             return res.status(404).json({ message: 'Note not found or deleted' })
         }
 
-        if (!hasNoteAccess(note, userId).allowed) {
+        const access = await hasNoteOrWorkspaceAccess(note, userId)
+        if (!access.allowed) {
             return res.status(403).json({ message: 'Access denied. Join this room first.' })
         }
 
@@ -76,7 +123,8 @@ const updateNote = async (req, res) => {
             return res.status(404).json({ message: 'Note not found' })
         }
 
-        if (!hasNoteAccess(note, userId).allowed) {
+        const access = await hasNoteOrWorkspaceAccess(note, userId)
+        if (!access.allowed) {
             return res.status(403).json({ message: 'Access denied, Invalid Credentials' })
         }
 
@@ -85,6 +133,13 @@ const updateNote = async (req, res) => {
         }
         if (typeof req.body.content === 'string') {
             note.content = req.body.content
+        }
+        if (req.body.workspaceId && isValidObjectId(req.body.workspaceId)) {
+            const ws = await Workspace.findOne({ _id: req.body.workspaceId, archived: false })
+                .select('owner members')
+            if (ws && hasWorkspaceAccess(ws, userId) && access.isOwner) {
+                note.workspace = ws._id
+            }
         }
 
         await note.save()
@@ -135,7 +190,8 @@ const joinRoom = async (req, res) => {
             return res.status(404).json({ message: 'Room not found - check your room ID' })
         }
 
-        if (hasNoteAccess(note, userId).allowed) {
+        const access = await hasNoteOrWorkspaceAccess(note, userId)
+        if (access.allowed) {
             return res.status(200).json({ message: 'Already in room', roomId: note.roomId })
         }
 

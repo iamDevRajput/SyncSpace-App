@@ -11,6 +11,8 @@ const connectDB = require('./config/db')
 const socketHandler = require('./socket/socketHandler')
 const authRouter = require('./routes/authRoutes')
 const noteRouter = require('./routes/noteRoutes')
+const workspaceRouter = require('./routes/workspaceRoutes')
+const intelligenceRouter = require('./routes/intelligenceRoutes')
 const aiRouter = require('./ai/aiRoutes')
 
 const app = express()
@@ -45,6 +47,8 @@ app.use(passport.initialize())
 
 app.use('/api/auth', authRateLimiter, authRouter)
 app.use('/api/notes', noteRouter)
+app.use('/api/workspaces', workspaceRouter)
+app.use('/api/intelligence', intelligenceRouter)
 app.use('/api/ai', aiRouter)
 
 socketHandler(io)

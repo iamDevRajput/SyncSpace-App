@@ -29,7 +29,28 @@ const noteSchema = new mongoose.Schema({
         unique: true,
         trim: true,
         uppercase: true
+    },
+    workspace: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Workspace',
+        default: null,
+        index: true
+    },
+    archived: {
+        type: Boolean,
+        default: false
+    },
+    lastIndexedHash: {
+        type: String,
+        default: ''
+    },
+    lastExtractedAt: {
+        type: Date,
+        default: null
     }
 }, { timestamps: true })
+
+noteSchema.index({ workspace: 1, updatedAt: -1 })
+noteSchema.index({ owner: 1, updatedAt: -1 })
 
 module.exports = mongoose.model('Note', noteSchema)

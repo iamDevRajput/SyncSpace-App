@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken')
 const Note = require('../models/Note')
 const User = require('../models/User')
-const { normalizeRoomId, hasNoteAccess } = require('../utils/noteAccess')
+const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
 
 const emitRoomUsers = (io, roomId, offset = 0) => {
     const room = io.sockets.adapter.rooms.get(roomId)
@@ -53,8 +53,9 @@ const socketHandler = (io) => {
                 const roomId = normalizeRoomId(rawRoomId)
                 if (!roomId) return
 
-                const note = await Note.findOne({ roomId }).select('owner collaborators roomId')
-                if (!note || !hasNoteAccess(note, socket.user.id).allowed) {
+                const note = await Note.findOne({ roomId }).select('owner collaborators workspace roomId')
+                const access = note ? await hasNoteOrWorkspaceAccess(note, socket.user.id) : { allowed: false }
+                if (!note || !access.allowed) {
                     socket.emit('room-error', { message: 'Access denied for this room' })
                     return
                 }
