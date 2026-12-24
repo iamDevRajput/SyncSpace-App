@@ -1,0 +1,110 @@
+{
+  "generatedAt": "2026-12-24T12:54:38.851Z",
+  "datasetVersion": "1.0.0",
+  "sampleSizes": {
+    "tasks": 8,
+    "decisions": 5,
+    "blockers": 4,
+    "conflicts": 2,
+    "retrieval": 4
+  },
+  "fallbackEvaluation": {
+    "tasks": {
+      "precision": 1,
+      "recall": 0,
+      "f1": 0,
+      "falsePositiveRate": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "tn": 4
+    },
+    "assigneeAccuracy": 0,
+    "decisions": {
+      "precision": 1,
+      "recall": 0.667,
+      "f1": 0.8,
+      "falsePositiveRate": 0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 1,
+      "tn": 2
+    },
+    "blockers": {
+      "precision": 1,
+      "recall": 0.667,
+      "f1": 0.8,
+      "falsePositiveRate": 0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 1,
+      "tn": 1
+    },
+    "conflicts": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1
+    },
+    "retrieval": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "tn": 2
+    }
+  },
+  "liveGeminiEvaluation": {
+    "model": "gemini-3.5-flash-lite",
+    "embeddingModel": "gemini-embedding-2",
+    "embeddingDimensions": 768,
+    "tasks": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 4
+    },
+    "assigneeAccuracy": 1,
+    "decisions": {
+      "precision": 1,
+      "recall": 0.667,
+      "f1": 0.8,
+      "falsePositiveRate": 0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 1,
+      "tn": 2
+    },
+    "blockers": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1
+    },
+    "retrieval": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "tn": 2
+    }
+  }
+}

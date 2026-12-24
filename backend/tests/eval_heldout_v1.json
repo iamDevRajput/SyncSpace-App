@@ -1,0 +1,52 @@
+{
+  "version": "1.0.0",
+  "description": "Unseen held-out evaluation dataset (never used for heuristic tuning).",
+  "taskCases": [
+    { "id": "h-t1", "domain": "software_dev", "text": "@Kiran please patch the memory leak in the WebSocket disconnect handler before 2027-01-12.", "expected": true, "expectedAssignee": "Kiran" },
+    { "id": "h-t2", "domain": "software_dev", "text": "Our CI build averaged 42 seconds this week.", "expected": false, "expectedAssignee": "" },
+    { "id": "h-t3", "domain": "college_project", "text": "Rohan will draft the system architecture chapter by next Wednesday.", "expected": true, "expectedAssignee": "Rohan" },
+    { "id": "h-t4", "domain": "college_project", "text": "We already submitted the mid-semester progress report yesterday.", "expected": false, "expectedAssignee": "" },
+    { "id": "h-t5", "domain": "small_business", "text": "Call the courier manager to reschedule Friday's warehouse pickup.", "expected": true, "expectedAssignee": "" },
+    { "id": "h-t6", "domain": "small_business", "text": "Monthly rent auto-debited on the 1st of December.", "expected": false, "expectedAssignee": "" },
+    { "id": "h-t7", "domain": "research", "text": "Ananya should run the 5-fold cross-validation script and log F1 scores.", "expected": true, "expectedAssignee": "Ananya" },
+    { "id": "h-t8", "domain": "research", "text": "The benchmark corpus contains transcripts from public workshops.", "expected": false, "expectedAssignee": "" }
+  ],
+  "decisionCases": [
+    { "id": "h-d1", "domain": "software_dev", "text": "We agreed to enforce strict rate limiting on all AI endpoints to prevent quota exhaustion.", "expected": true },
+    { "id": "h-d2", "domain": "software_dev", "text": "Let us chat about caching strategies when everyone is back from lunch.", "expected": false },
+    { "id": "h-d3", "domain": "college_project", "text": "The team decided to record a 3-minute backup demo video in case campus Wi-Fi drops.", "expected": true },
+    { "id": "h-d4", "domain": "research", "text": "We are considering whether to switch from BM25 to dense embeddings for stage-1 retrieval.", "expected": true },
+    { "id": "h-d5", "domain": "small_business", "text": "Revenue grew slightly compared to October.", "expected": false }
+  ],
+  "blockerCases": [
+    { "id": "h-b1", "domain": "software_dev", "text": "Cannot ship the release until legal approves the updated privacy policy.", "expected": true },
+    { "id": "h-b2", "domain": "college_project", "text": "Our hardware prototype is blocked because the Raspberry Pi sensor arrived damaged.", "expected": true },
+    { "id": "h-b3", "domain": "small_business", "text": "Last month a train delay made our team arrive 10 minutes late to the meetup.", "expected": false },
+    { "id": "h-b4", "domain": "research", "text": "Data annotation is stalled waiting for IRB ethics sign-off.", "expected": true }
+  ],
+  "conflictCases": [
+    {
+      "id": "h-c1",
+      "historical": { "title": "Host frontend on Vercel", "description": "Deploy React app to Vercel.", "reasoning": "Fast previews", "supportingEvidence": "Decided to deploy frontend on Vercel." },
+      "candidate": { "title": "Move frontend hosting to Netlify", "description": "Switch frontend hosting from Vercel to Netlify.", "supportingEvidence": "We should switch hosting to Netlify instead of Vercel." },
+      "shouldFlag": true
+    },
+    {
+      "id": "h-c2",
+      "historical": { "title": "Host frontend on Vercel", "description": "Deploy React app to Vercel.", "reasoning": "Fast previews", "supportingEvidence": "Decided to deploy frontend on Vercel." },
+      "candidate": { "title": "Enable gzip compression on static assets", "description": "Keep Vercel and verify asset compression.", "supportingEvidence": "Agreed to verify static asset compression." },
+      "shouldFlag": false
+    }
+  ],
+  "retrievalCases": [
+    { "id": "h-r1", "query": "which vendor handles express delivery", "expectedDocId": "ops", "shouldMatch": true },
+    { "id": "h-r2", "query": "privacy policy release approval", "expectedDocId": "eng", "shouldMatch": true },
+    { "id": "h-r3", "query": "blockchain solidity smart contract gas optimization", "expectedDocId": null, "shouldMatch": false },
+    { "id": "h-r4", "query": "employee dental insurance enrollment window", "expectedDocId": null, "shouldMatch": false }
+  ],
+  "corpus": [
+    { "id": "ops", "title": "Logistics Notes", "text": "Signed trial agreement with SwiftShip for express metro delivery and next-day customer orders." },
+    { "id": "eng", "title": "Release Checklist", "text": "Production release is paused until legal signs off on the updated privacy policy and OAuth scopes." },
+    { "id": "edu", "title": "Lab Hardware Log", "text": "Raspberry Pi humidity sensor arrived damaged; ordered replacement unit." }
+  ]
+}
