@@ -2,9 +2,9 @@
 
 # SyncSpace
 
-**Write together, see it live — a real-time collaborative notes workspace.**
+**Write together, think smarter, see it live — an AI-powered real-time collaborative workspace.**
 
-Built with React, Node.js, Express, Socket.io, and MongoDB.
+Built with React, Vite, Tailwind CSS, Node.js, Express, Socket.io, MongoDB, and Google Gemini AI.
 
 **Made by [Dev Rajput](https://github.com/iamDevRajput)**
 
@@ -15,6 +15,7 @@ Built with React, Node.js, Express, Socket.io, and MongoDB.
 [![Node.js](https://img.shields.io/badge/Node.js-Express_5-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://expressjs.com/)
 [![Socket.io](https://img.shields.io/badge/Socket.io-4-010101?style=flat-square&logo=socketdotio&logoColor=white)](https://socket.io/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Gemini AI](https://img.shields.io/badge/AI-Google_Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber?style=flat-square)](./backend/LICENSE)
 
 </div>
@@ -23,7 +24,7 @@ Built with React, Node.js, Express, Socket.io, and MongoDB.
 
 ## Overview
 
-**SyncSpace** is a full-stack, real-time collaborative notes application. Create a note, share its unique 6-character room code, and edit side-by-side with anyone — every keystroke syncs over WebSockets while your documents stay persisted in MongoDB.
+**SyncSpace** is a full-stack, real-time collaborative notes workspace enhanced with built-in Google Gemini AI assistance. Create a note, share its 6-character room code or one-click invite link, co-edit live over authenticated WebSockets, preview formatted Markdown, and use AI tools scoped strictly to your active note.
 
 - **Live Demo:** [https://syncspace-app-three.vercel.app](https://syncspace-app-three.vercel.app)
 
@@ -31,19 +32,28 @@ Built with React, Node.js, Express, Socket.io, and MongoDB.
 
 ---
 
-## Key Features (Implemented vs Planned)
+## Key Features
 
-### Implemented
-- **Real-Time Collaborative Editor** — Instant title and content synchronization across all connected clients via Socket.io rooms, complete with a live online user counter and one-click room code copy.
-- **Room-Based Sharing** — Every note generates a unique 6-character room ID (`roomId`). Any signed-in user can join a session by pasting the room code and immediately become a collaborator.
-- **Dual Authentication** — Supports standard Email & Password registration/login (`bcryptjs` + 7-day JWT) as well as one-click Google OAuth 2.0 via Passport.js (with graceful fallback when OAuth credentials are omitted in local dev).
-- **Role-Aware Access Control** — Owners and joined collaborators can read and save note updates; only the note owner can delete a note.
-- **Warm Minimalist UI** — Responsive dashboard and distraction-free full-bleed editor built with Tailwind CSS v4, custom CSS tokens, and smooth interactive modals.
+### Real-Time Collaboration & Editor
+- **Live Sync & Typing Indicators** — Instant title and content synchronization across Socket.io rooms with collaborator typing indicators (`"<Name> is typing…"`), online presence count, and one-click room code copy.
+- **Debounced Auto-Save** — Automatically saves edits ~2 seconds after typing stops with stale-request protection and clear `Editing…`, `Saving…`, `Saved`, and `Save failed` indicators alongside the manual Save button.
+- **Markdown Write / Preview** — Toggle between raw editing and safe GitHub-Flavored Markdown preview (headings, lists, task checklists, tables, blockquotes, and code blocks) while keeping MongoDB content as plain text.
+
+### SyncSpace AI Assistant (Google Gemini + Graceful Fallback)
+- **AI Summarization** — Generates a concise summary, 3–5 key takeaways, and extracted action items/deadlines with one-click **Insert at Top** or **Insert at Bottom**.
+- **AI Writing Assistant** — Rewrite or clean up notes in five modes: `Polish`, `Fix Grammar`, `Professional`, `Meeting Notes`, and `Bullet Points` with preview before applying.
+- **Smart Title Generator** — Suggests 3–5 relevant titles based on note content without overwriting your existing title until selected.
+- **Ask AI Sidebar** — Toggleable context-aware Q&A chat scoped strictly to the currently open note, maintaining conversation history.
+- **Graceful Fallback** — Works cleanly without crashing even if `GEMINI_API_KEY` is omitted, switching automatically to local deterministic fallbacks.
+
+### Dashboard, Sharing & Security
+- **Search & Ownership Filters** — Instant search across titles, content, and room codes, plus `All`, `My Notes`, and `Shared with Me` filters.
+- **Invite Links & Markdown Export** — One-click invitation links (`/?join=ROOMID`) and `.md` file download directly from note cards.
+- **Security Hardening** — JWT authentication on Socket.io handshakes, MongoDB room-membership verification before joining rooms or running AI queries, owner-only deletion, Express rate limiting, and bounded AI payload limits.
 
 ### Planned
-- CRDT / Operational Transformation (Yjs) conflict resolution for simultaneous multi-user edits on the same line.
-- Automated Socket.io & REST API integration tests with CI.
-- Export notes to Markdown / PDF.
+- CRDT / Operational Transformation (Yjs) conflict resolution for simultaneous multi-user edits on the exact same line.
+- PDF export and automated CI test workflow.
 
 ---
 
@@ -51,10 +61,12 @@ Built with React, Node.js, Express, Socket.io, and MongoDB.
 
 ```mermaid
 flowchart LR
-    ClientA["Browser A (React + Vite)"] <-- "REST (Axios + JWT)" --> API["Express 5 API (:3000)"]
-    ClientA <-- "WebSocket (Socket.io)" --> Socket["Socket.io Server"]
-    ClientB["Browser B (Collaborator)"] <-- "WebSocket (Socket.io)" --> Socket
+    ClientA["Browser A (React + Vite)"] <-- "REST + AI (Axios + JWT)" --> API["Express 5 API"]
+    ClientA <-- "Authenticated WebSocket" --> Socket["Socket.io Server"]
+    ClientB["Browser B (Collaborator)"] <-- "Authenticated WebSocket" --> Socket
     API <--> DB[("MongoDB (Mongoose)")]
+    Socket -. "Room Membership Check" .-> DB
+    API <-- "Scoped Note Context" --> Gemini["Google Gemini API (or Local Fallback)"]
     API <-- "OAuth 2.0" --> Google["Google Identity"]
 ```
 
@@ -64,11 +76,11 @@ flowchart LR
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React 19, Vite 8, Tailwind CSS 4, React Router 7, Axios, Socket.io Client, React Icons |
-| **Backend** | Node.js, Express 5, Socket.io 4, Mongoose 9, JSON Web Token (`jsonwebtoken`), `bcryptjs` |
+| **Frontend** | React 19, Vite 8, Tailwind CSS 4, React Router 7, Axios, Socket.io Client, `react-markdown`, `remark-gfm` |
+| **Backend** | Node.js, Express 5, Socket.io 4, Mongoose 9, `jsonwebtoken`, `bcryptjs`, `express-rate-limit` |
+| **AI** | Google Gemini API (`gemini-2.5-flash` via backend service) + deterministic local fallback |
 | **Authentication** | Email/Password JWT + Passport.js (`passport-google-oauth20`) |
-| **Database** | MongoDB |
-| **Deployment** | Vercel SPA routing configured via `frontend/vercel.json` |
+| **Database & Hosting** | MongoDB / MongoDB Atlas, Vercel (frontend), Render (backend) |
 
 ---
 
@@ -77,11 +89,16 @@ flowchart LR
 ```text
 SyncSpace/
 ├── backend/
+│   ├── ai/
+│   │   ├── aiController.js       # Authorized AI request validation & payload limits
+│   │   ├── aiRoutes.js           # /api/ai/* routes with rate limiting
+│   │   ├── aiService.js          # Gemini REST integration + local fallbacks
+│   │   └── promptTemplates.js    # Modular prompt builders
 │   ├── config/
 │   │   ├── db.js                 # MongoDB connection setup
-│   │   └── passport.js           # Google OAuth 2.0 strategy configuration
+│   │   └── passport.js           # Optional Google OAuth 2.0 strategy
 │   ├── controllers/
-│   │   ├── authController.js     # Email/password register & login handlers
+│   │   ├── authController.js     # Register, login, and /me handlers
 │   │   └── noteController.js     # Note CRUD & room-join logic
 │   ├── middleware/
 │   │   └── authMiddleware.js     # requireAuth & optionalAuth JWT guards
@@ -90,37 +107,48 @@ SyncSpace/
 │   │   └── User.js               # User schema (name, email, password)
 │   ├── routes/
 │   │   ├── auth.js               # Google OAuth initiation & JWT callback redirect
-│   │   ├── authRoutes.js         # /api/auth routes
-│   │   └── noteRoutes.js         # /api/notes routes
+│   │   ├── authRoutes.js         # /api/auth/* routes
+│   │   └── noteRoutes.js         # /api/notes/* routes
 │   ├── socket/
-│   │   └── socketHandler.js      # Real-time room, note-change & presence events
-│   ├── index.js                  # Express + HTTP + Socket.io server entry point
-│   ├── LICENSE                   # MIT License
+│   │   └── socketHandler.js      # JWT-authenticated Socket.io rooms, sync & typing
+│   ├── utils/
+│   │   └── noteAccess.js         # Shared roomId normalization & access checks
+│   ├── .env.example
+│   ├── index.js
+│   ├── LICENSE
 │   └── package.json
-└── frontend/
-    ├── public/                   # Favicon and static assets
-    ├── src/
-    │   ├── api/axios.js          # Axios instance with JWT Authorization header
-    │   ├── components/           # Navbar, Footer, ActionBar, NoteCard, LoginModal, OnlineUsers
-    │   ├── pages/                # Dashboard, Editor, OAuthSuccess
-    │   ├── socket/socket.js      # Socket.io client instance
-    │   ├── App.jsx               # Route definitions & PrivateRoute guard
-    │   ├── index.css             # Tailwind v4 theme & design tokens
-    │   └── main.jsx
-    ├── index.html
-    ├── vercel.json               # Vercel SPA rewrite rules
-    ├── vite.config.js
-    └── package.json
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── api/
+│   │   │   ├── ai.js             # AI endpoint client helpers
+│   │   │   └── axios.js          # Axios instance with JWT & 401 handling
+│   │   ├── components/
+│   │   │   ├── ActionBar.jsx
+│   │   │   ├── AiSidebar.jsx     # Ask AI, Summarize, Rewrite & Title Suggestions UI
+│   │   │   ├── Footer.jsx
+│   │   │   ├── LoginModal.jsx
+│   │   │   ├── MarkdownPreview.jsx
+│   │   │   ├── Navbar.jsx
+│   │   │   ├── NoteCard.jsx      # Role badge, Invite link, .md download & delete
+│   │   │   └── OnlineUsers.jsx
+│   │   ├── pages/
+│   │   │   ├── Dashboard.jsx     # Search, filters, invite join & workspace
+│   │   │   ├── Editor.jsx        # Real-time editor, typing indicator, auto-save, preview & AI
+│   │   │   └── OAuthSuccess.jsx
+│   │   ├── socket/socket.js      # JWT-authenticated Socket.io client
+│   │   ├── App.jsx
+│   │   └── index.css
+│   ├── .env.example
+│   ├── vercel.json
+│   └── package.json
+├── docs/screenshot.png
+└── render.yaml
 ```
 
 ---
 
 ## Getting Started (Local Development)
-
-### Prerequisites
-
-- **Node.js** (v18+ recommended) & **npm**
-- **MongoDB** running locally (e.g., `mongodb://127.0.0.1:27017/syncspace`) or a MongoDB Atlas connection string
 
 ### 1. Clone the Repository
 
@@ -131,7 +159,7 @@ cd SyncSpace-App
 
 ### 2. Configure Environment Variables
 
-Create `backend/.env`:
+Copy `backend/.env.example` to `backend/.env`:
 
 ```env
 MONGO_URI=mongodb://127.0.0.1:27017/syncspace
@@ -140,89 +168,86 @@ CLIENT_URL=http://localhost:5173
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_CALLBACK_URL=http://localhost:3000/api/auth/google/callback
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
-> **Note:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are optional for local development. When left empty, Email/Password authentication still works out of the box and Google Sign-In displays a helpful configuration notice.
-
-Create `frontend/.env`:
+Copy `frontend/.env.example` to `frontend/.env`:
 
 ```env
 VITE_API_URL=http://localhost:3000/api
 VITE_SOCKET_URL=http://localhost:3000
 ```
 
-### 3. Install & Run Backend
+> **Note:** `GEMINI_API_KEY` and `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are optional locally. When omitted, SyncSpace runs cleanly with local AI fallbacks and Email/Password authentication.
+
+### 3. Install & Run
 
 ```bash
+# Terminal 1 — Backend (http://localhost:3000)
 cd backend
 npm install
 npm run dev
-```
 
-The API & Socket.io server starts on `http://localhost:3000`.
-
-### 4. Install & Run Frontend
-
-Open a second terminal:
-
-```bash
+# Terminal 2 — Frontend (http://localhost:5173)
 cd frontend
 npm install
 npm run dev
 ```
 
-The app will be available at `http://localhost:5173`.
-
 ---
 
 ## API & WebSocket Reference
 
-### REST Endpoints
+### Auth & Notes Endpoints
 
 | Method | Endpoint | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/register` | Public | Register a new user and return a JWT |
 | `POST` | `/api/auth/login` | Public | Authenticate user with email & password |
+| `GET` | `/api/auth/me` | Required | Fetch current authenticated user's profile |
 | `GET` | `/api/auth/google` | Public | Redirect to Google OAuth consent screen |
 | `GET` | `/api/auth/google/callback` | Public | Handle OAuth callback and redirect with JWT |
 | `POST` | `/api/notes` | Optional | Create a note with a generated 6-char `roomId` |
 | `GET` | `/api/notes` | Required | List all notes owned by or shared with the user |
-| `GET` | `/api/notes/:roomId` | Required | Fetch a note by its `roomId` |
+| `GET` | `/api/notes/:roomId` | Required | Fetch a note (owner or collaborator only) |
 | `PUT` | `/api/notes/:roomId` | Required | Update title/content (owner or collaborator) |
 | `DELETE` | `/api/notes/:roomId` | Required | Delete a note (owner only) |
 | `POST` | `/api/notes/join` | Required | Join an existing room by `roomId` as collaborator |
 
-### Socket.io Events
+### AI Endpoints (Authenticated & Rate-Limited)
+
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/ai/status` | Required | Check if Gemini AI is configured (`gemini` vs `fallback`) |
+| `POST` | `/api/ai/summarize` | Required | Summarize note, extract 3–5 takeaways & action items |
+| `POST` | `/api/ai/assist` | Required | Rewrite/polish note (`polish`, `grammar`, `professional`, `meeting-notes`, `bullets`) |
+| `POST` | `/api/ai/titles` | Required | Generate 3–5 non-destructive title suggestions |
+| `POST` | `/api/ai/chat` | Required | Context-scoped Q&A conversation for the authorized note |
+
+### Socket.io Events (JWT Authenticated)
 
 | Event | Direction | Payload | Purpose |
 | :--- | :--- | :--- | :--- |
-| `join-room` | Client → Server | `roomId` | Subscribe socket to a note's collaboration room |
-| `room-users` | Server → Room | `userCount` | Broadcast active user count in the room |
-| `note-change` | Bidirectional | `{ roomId, content, title }` | Sync live edits across collaborators |
-| `user-typing` | Bidirectional | `{ roomId, userName }` | Broadcast typing activity in the room |
+| `join-room` | Client → Server | `roomId` | Authorize membership & subscribe socket to room |
+| `leave-room` | Client → Server | `roomId` | Leave room & broadcast updated presence count |
+| `room-users` | Server → Room | `userCount` | Broadcast active collaborator count |
+| `note-change` | Bidirectional | `{ roomId, content, title }` | Sync live edits across authorized room members |
+| `user-typing` | Bidirectional | `{ roomId }` / `{ userId, userName }` | Broadcast collaborator typing status |
+| `room-error` | Server → Client | `{ message }` | Notify client if room authorization fails |
 
 ---
 
-## Scripts
-
-| Directory | Command | Description |
-| :--- | :--- | :--- |
-| `backend/` | `npm run dev` | Start Express + Socket.io server (`node index.js`) |
-| `frontend/` | `npm run dev` | Start Vite development server |
-| `frontend/` | `npm run build` | Build production bundle into `frontend/dist/` |
-| `frontend/` | `npm run lint` | Run ESLint across frontend source files |
-
----
-
-## Testing & Limitations
+## Testing & Known Limitations
 
 ### Verification
-- Verified production deployment on Vercel (`frontend`) + Render (`backend`) with live room creation, joining via 6-character `roomId`, Socket.io live sync, and Email/Google OAuth flows.
-- Frontend code quality checked with `npm run lint` and production build via `npm run build`.
+- Frontend code quality and build verified with `npm run lint` (0 errors, 0 warnings) and `npm run build`.
+- Backend REST, authorization, Socket.io multi-client sync, and AI fallback endpoints verified against local Express + Socket.io + MongoDB.
 
 ### Known Limitations
 - **Last-Write-Wins Sync**: Real-time edits broadcast full note payloads over Socket.io rather than character-level CRDT merges; concurrent edits to the exact same paragraph follow last-write-wins.
-- **Automated Test Coverage**: No automated Jest/Supertest or Playwright test suite is currently included in the repository.
+- **Gemini Key Required for Live LLM Output**: Without `GEMINI_API_KEY` set in the backend environment, AI endpoints return deterministic local fallbacks instead of live Gemini completions.
+- **Rate Limiter Store**: Express rate limiting uses the default in-memory store (resets per server restart; fine for single-instance Render deployments).
 
 ---
 
@@ -230,4 +255,4 @@ The app will be available at `http://localhost:5173`.
 
 Made by **[Dev Rajput](https://github.com/iamDevRajput)**
 
-
+Licensed under the [MIT License](./backend/LICENSE).
