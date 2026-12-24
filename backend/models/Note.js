@@ -1,6 +1,6 @@
 const mongoose = require('mongoose')
 
-const noteSchema = mongoose.Schema({
+const noteSchema = new mongoose.Schema({
     title: {
         type: String,
         required: true,
@@ -16,15 +16,20 @@ const noteSchema = mongoose.Schema({
         required: false,
         default: null
     },
-    collaborators: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-    }],
-    default:[],
+    collaborators: {
+        type: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        }],
+        default: []
+    },
     roomId: {
         type: String,
-        unique: true
+        required: true,
+        unique: true,
+        trim: true,
+        uppercase: true
     }
-}, { timestamps: true})
+}, { timestamps: true })
 
 module.exports = mongoose.model('Note', noteSchema)

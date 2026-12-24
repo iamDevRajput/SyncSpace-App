@@ -1,34 +1,106 @@
+const jwt = require('jsonwebtoken')
+const Note = require('../models/Note')
+const User = require('../models/User')
+const { normalizeRoomId, hasNoteAccess } = require('../utils/noteAccess')
+
+const emitRoomUsers = (io, roomId, offset = 0) => {
+    const room = io.sockets.adapter.rooms.get(roomId)
+    const count = Math.max(0, (room ? room.size : 0) + offset)
+    io.to(roomId).emit('room-users', count)
+}
+
+const extractSocketToken = (socket) => {
+    const authToken = socket.handshake.auth?.token
+    if (typeof authToken === 'string' && authToken.trim()) {
+        return authToken.replace(/^Bearer\s+/i, '').trim()
+    }
+    const header = socket.handshake.headers?.authorization
+    if (typeof header === 'string' && header.startsWith('Bearer ')) {
+        return header.slice(7).trim()
+    }
+    return ''
+}
+
 const socketHandler = (io) => {
+    io.use(async (socket, next) => {
+        try {
+            const token = extractSocketToken(socket)
+            if (!token) {
+                return next(new Error('Authentication required'))
+            }
+
+            const decoded = jwt.verify(token, process.env.JWT_SECRET)
+            const user = await User.findById(decoded.id).select('name email')
+            if (!user) {
+                return next(new Error('Authentication failed'))
+            }
+
+            socket.user = {
+                id: user._id.toString(),
+                name: user.name,
+                email: user.email
+            }
+            socket.data.authorizedRooms = new Set()
+            return next()
+        } catch {
+            return next(new Error('Invalid or expired token'))
+        }
+    })
+
     io.on('connection', (socket) => {
-        console.log('User connected:' , socket.id)
-      
-        // User join room
-        socket.on('join-room', (roomId) => {
-            socket.join(roomId)
-            console.log(`User ${socket.id} joined room ${roomId}`)
+        socket.on('join-room', async (rawRoomId) => {
+            try {
+                const roomId = normalizeRoomId(rawRoomId)
+                if (!roomId) return
 
-            const roomUsers = io.sockets.adapter.rooms.get(roomId)
-            const userCount = roomUsers ? roomUsers.size: 1 
+                const note = await Note.findOne({ roomId }).select('owner collaborators roomId')
+                if (!note || !hasNoteAccess(note, socket.user.id).allowed) {
+                    socket.emit('room-error', { message: 'Access denied for this room' })
+                    return
+                }
 
-            //  Telling all users in room that new user joined
-           io.to(roomId).emit('room-users', userCount)
+                socket.data.authorizedRooms.add(roomId)
+                socket.join(roomId)
+                emitRoomUsers(io, roomId)
+            } catch {
+                socket.emit('room-error', { message: 'Unable to join room' })
+            }
         })
 
-        //  Send everyone that user is typing
-        socket.on('note-change', ({ roomId, content, title})  => {
-            console.log('note-change received', roomId, content)
+        socket.on('leave-room', (rawRoomId) => {
+            const roomId = normalizeRoomId(rawRoomId)
+            if (!roomId || !socket.data.authorizedRooms.has(roomId)) return
+
+            socket.data.authorizedRooms.delete(roomId)
+            socket.leave(roomId)
+            emitRoomUsers(io, roomId)
+        })
+
+        socket.on('note-change', ({ roomId: rawRoomId, content, title } = {}) => {
+            const roomId = normalizeRoomId(rawRoomId)
+            if (!roomId || !socket.data.authorizedRooms.has(roomId)) return
+
             socket.to(roomId).emit('note-change', { content, title })
         })
-        // User typing indicator
-        socket.on('user-typing', ({ roomId, userName}) => {
-            socket.to(roomId).emit('user-typing', userName)
+
+        socket.on('user-typing', ({ roomId: rawRoomId } = {}) => {
+            const roomId = normalizeRoomId(rawRoomId)
+            if (!roomId || !socket.data.authorizedRooms.has(roomId)) return
+
+            socket.to(roomId).emit('user-typing', {
+                userId: socket.user.id,
+                userName: socket.user.name
+            })
         })
 
-        //  User is disconnect
-        socket.on('disconnect', () => {
-            console.log('User disconnected:', socket.id)
-        }) 
-      
+        socket.on('disconnecting', () => {
+            for (const roomId of socket.rooms) {
+                if (roomId !== socket.id) {
+                    emitRoomUsers(io, roomId, -1)
+                }
+            }
+        })
     })
 }
+
 module.exports = socketHandler

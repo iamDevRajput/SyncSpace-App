@@ -1,155 +1,152 @@
 const Note = require('../models/Note')
+const { normalizeRoomId, hasNoteAccess } = require('../utils/noteAccess')
 
 const createNote = async (req, res) => {
-       try {
-           const userId = req.user?.id
+    try {
+        const userId = req.user?.id
+        const title = typeof req.body.title === 'string' ? req.body.title.trim() : ''
+        const content = typeof req.body.content === 'string' ? req.body.content : ''
 
-        const { title, content} = req.body
-        const roomId = Math.random().toString(36).substring(2, 8).toUpperCase()
-       
-        const note = await Note.create({
-             title,
-             content,
-             owner: userId || null ,      /* null because new user(guest user ) can also create Note */
-             collaborators: [],
-             roomId
-            })
-         return  res.status(201).json({note})
-
-    } catch (error) {
-         console.error("Create Note Error", error)
-         res.status(500).json({ message: 'Unable to create note'})
+        if (!title) {
+            return res.status(400).json({ message: 'Title is required' })
         }
+
+        const roomId = Math.random().toString(36).substring(2, 8).toUpperCase()
+
+        const note = await Note.create({
+            title,
+            content,
+            owner: userId || null,
+            collaborators: [],
+            roomId
+        })
+        return res.status(201).json({ note })
+    } catch (error) {
+        console.error('Create Note Error', error)
+        return res.status(500).json({ message: 'Unable to create note' })
+    }
 }
 
-
 const getAllNotes = async (req, res) => {
-    try{
+    try {
         const userId = req.user?.id
-        if(!userId){
+        if (!userId) {
             return res.status(200).json([])
-         }
+        }
 
-        const note = await Note.find({
-            $or: [
-                { owner: userId},
-                {collaborators: userId}
-            ]
-        })
-         
-     return   res.status(200).json(note)
-    
-    }catch (error) {
-        console.error("Get Notes Error",error)
-        res.status(500).json({message:"Unable to fetch notes"})
+        const notes = await Note.find({
+            $or: [{ owner: userId }, { collaborators: userId }]
+        }).sort({ updatedAt: -1 })
+
+        return res.status(200).json(notes)
+    } catch (error) {
+        console.error('Get Notes Error', error)
+        return res.status(500).json({ message: 'Unable to fetch notes' })
     }
 }
 
 const getNoteById = async (req, res) => {
-    try{
+    try {
         const userId = req.user?.id
+        const roomId = normalizeRoomId(req.params.roomId)
 
-        const note = await Note.findOne({ roomId: req.params.roomId})
-        if(!note) {
-            return res.status(404).json({ message:'Note not found or deleted '})
+        const note = await Note.findOne({ roomId })
+        if (!note) {
+            return res.status(404).json({ message: 'Note not found or deleted' })
         }
 
-    return    res.status(200).json(note)
+        if (!hasNoteAccess(note, userId).allowed) {
+            return res.status(403).json({ message: 'Access denied. Join this room first.' })
+        }
+
+        return res.status(200).json(note)
     } catch (error) {
-        console.error("Get NoteById error",error)
-        res.status(500).json({message:"Unable to fetch note"})
+        console.error('Get NoteById error', error)
+        return res.status(500).json({ message: 'Unable to fetch note' })
     }
 }
 
 const updateNote = async (req, res) => {
     try {
         const userId = req.user?.id
+        const roomId = normalizeRoomId(req.params.roomId)
 
-        const note = await Note.findOne({ roomId: req.params.roomId})
-        if(!note) {
-            return res.status(404).json({ message: 'Note not found'})
+        const note = await Note.findOne({ roomId })
+        if (!note) {
+            return res.status(404).json({ message: 'Note not found' })
         }
-// comparing ids
-// converting from object mongoid to string (jwt se compare krna h aur woh string h )
-        const isOwner = note.owner?.toString() === userId
-        const isCollaborator = (note.collaborators || []).map(id => id.toString()).includes(userId)
 
-        if(!isOwner && !isCollaborator) {
-            return res.status(403).json({ message: 'Access denied, Invalid Credentials'})
+        if (!hasNoteAccess(note, userId).allowed) {
+            return res.status(403).json({ message: 'Access denied, Invalid Credentials' })
         }
-        note.title = req.body.title || note.title
-        note.content = req.body.content || note.content
+
+        if (typeof req.body.title === 'string' && req.body.title.trim()) {
+            note.title = req.body.title.trim()
+        }
+        if (typeof req.body.content === 'string') {
+            note.content = req.body.content
+        }
 
         await note.save()
-
-     return   res.status(200).json(note)
-
+        return res.status(200).json(note)
     } catch (error) {
-        console.error("Update Note Error",error)
-        res.status(500).json({message:"Unable to update note"})
+        console.error('Update Note Error', error)
+        return res.status(500).json({ message: 'Unable to update note' })
     }
 }
 
 const deleteNote = async (req, res) => {
-    try{
-          const userId = req.user?.id
+    try {
+        const userId = req.user?.id
+        const roomId = normalizeRoomId(req.params.roomId)
 
-        const note = await Note.findOne({ roomId: req.params.roomId})
-        if(!note) {
-            return res.status(404).json({message: 'Note not found'})
+        const note = await Note.findOne({ roomId })
+        if (!note) {
+            return res.status(404).json({ message: 'Note not found' })
         }
-         const isOwner = note.owner?.toString() === userId
-         if(!isOwner) {
-            return res.status(403).json({ message: 'Only owner can delete this note'})
-         }
 
-         await note.deleteOne({ roomId: req.params.roomId})
+        if (!hasNoteAccess(note, userId).isOwner) {
+            return res.status(403).json({ message: 'Only owner can delete this note' })
+        }
 
-      return   res.status(200).json({ message: "Note deleted succesfully"})
-
+        await note.deleteOne({ roomId })
+        return res.status(200).json({ message: 'Note deleted successfully' })
     } catch (error) {
-        console.error("Delete Note Error",error)
-        res.status(500).json({ message: "Unable to delete note"})
+        console.error('Delete Note Error', error)
+        return res.status(500).json({ message: 'Unable to delete note' })
     }
 }
 
-const joinRoom = async (req, res)  => {
+const joinRoom = async (req, res) => {
     try {
         const userId = req.user?.id
-        const { roomId} = req.body
-     
-         if(!userId){
-            return res.status(401).json({
-                message:"Please login to join room"
-            })
-         }
+        const roomId = normalizeRoomId(req.body.roomId)
 
-        const note = await Note.findOne({ roomId})
-        if(!note) {
-            return res.status(404).json({
-                message: "Room not found- check your room ID" })
+        if (!userId) {
+            return res.status(401).json({ message: 'Please login to join room' })
         }
-            const isOwner = note.owner?.toString() === userId
-            const isCollaborator = (note.collaborators || []).map(id => id.toString()).includes(userId)
 
-           if( isOwner || isCollaborator) {
-            return res.status(200).json({ message: "Already in room", roomId: note.roomId})
-           }
+        if (!roomId) {
+            return res.status(400).json({ message: 'Room code is required' })
+        }
 
-           note.collaborators.push(userId)
-           await note.save()
+        const note = await Note.findOne({ roomId })
+        if (!note) {
+            return res.status(404).json({ message: 'Room not found - check your room ID' })
+        }
 
-        return   res.status(200).json({ message: "Joined successfully", roomId: note.roomId})
-    
-      }catch(error){
-        console.error("Join Room Error", error);
+        if (hasNoteAccess(note, userId).allowed) {
+            return res.status(200).json({ message: 'Already in room', roomId: note.roomId })
+        }
 
-        res.status(500).json({
-            message: "Unable to join room"
-        })
+        note.collaborators.push(userId)
+        await note.save()
 
-      }
-      
+        return res.status(200).json({ message: 'Joined successfully', roomId: note.roomId })
+    } catch (error) {
+        console.error('Join Room Error', error)
+        return res.status(500).json({ message: 'Unable to join room' })
+    }
 }
 
 module.exports = { createNote, updateNote, getAllNotes, getNoteById, deleteNote, joinRoom }

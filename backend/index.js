@@ -1,13 +1,20 @@
 const express = require('express')
-require("dotenv").config()
+require('dotenv').config()
 const cors = require('cors')
-const app = express()
 const http = require('http')
-const { Server} = require('socket.io')
-const server = http.createServer(app)
-const session = require('express-session')
+const { Server } = require('socket.io')
+const { rateLimit } = require('express-rate-limit')
 const passport = require('passport')
 require('./config/passport')
+
+const connectDB = require('./config/db')
+const socketHandler = require('./socket/socketHandler')
+const authRouter = require('./routes/authRoutes')
+const noteRouter = require('./routes/noteRoutes')
+const aiRouter = require('./ai/aiRoutes')
+
+const app = express()
+const server = http.createServer(app)
 
 const allowedOrigins = [
     'http://localhost:5173',
@@ -21,40 +28,30 @@ const io = new Server(server, {
     }
 })
 
-const connectDB = require("./config/db")
-const socketHandler = require('./socket/socketHandler')
+const authRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many authentication attempts. Please try again later.' }
+})
 
-
-app.use(express.json())
+app.use(express.json({ limit: '100kb' }))
 app.use(cors({
     origin: allowedOrigins,
     credentials: true
 }))
-
-
-const authRouter = require("./routes/authRoutes")
-const noteRouter = require("./routes/noteRoutes")
-
-
-
-app.use(session({
-  secret: 'secret',
-  resave: false,
-  saveUninitialized: true
-}))
-
 app.use(passport.initialize())
-app.use(passport.session())
 
-app.use("/api/auth", authRouter)
-app.use("/api/notes", noteRouter)
-
-
+app.use('/api/auth', authRateLimiter, authRouter)
+app.use('/api/notes', noteRouter)
+app.use('/api/ai', aiRouter)
 
 socketHandler(io)
 connectDB()
-app.get("/",(req,res) => {
-    res.send("Backend server is running now")
+
+app.get('/', (req, res) => {
+    res.send('Backend server is running now')
 })
 
 const PORT = process.env.PORT || 3000
