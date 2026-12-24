@@ -1,7 +1,13 @@
 const Note = require('../models/Note')
-const { normalizeRoomId, hasNoteAccess } = require('../utils/noteAccess')
+const AIConversation = require('../models/AIConversation')
+const AIJob = require('../models/AIJob')
+const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
+const { loadAuthorizedWorkspace } = require('../utils/workspaceAccess')
 const { ASSIST_MODE_INSTRUCTIONS } = require('./promptTemplates')
 const aiService = require('./aiService')
+const { extractIntelligenceFromNote } = require('./services/extractionService')
+const { searchWorkspaceKnowledge } = require('./services/retrievalService')
+const { askWorkspaceAssistant } = require('./services/workspaceAssistantService')
 
 const MAX_CONTENT_CHARS = 25000
 const MAX_QUESTION_CHARS = 1000
@@ -21,7 +27,8 @@ const authorizeNoteForAi = async (req, res) => {
         return null
     }
 
-    if (!hasNoteAccess(note, req.user?.id).allowed) {
+    const access = await hasNoteOrWorkspaceAccess(note, req.user?.id)
+    if (!access.allowed) {
         res.status(403).json({ message: 'Access denied for this note' })
         return null
     }
@@ -150,4 +157,161 @@ const chat = async (req, res) => {
     }
 }
 
-module.exports = { status, summarize, assist, titles, chat }
+const extractWorkspace = async (req, res) => {
+    try {
+        const wsResult = await loadAuthorizedWorkspace(req.params.workspaceId, req.user.id)
+        if (wsResult.error) return res.status(wsResult.status).json({ message: wsResult.error })
+
+        const { workspace } = wsResult
+        const force = Boolean(req.body.force)
+        const roomId = normalizeRoomId(req.body.roomId)
+
+        const notes = roomId
+            ? await Note.find({ workspace: workspace._id, roomId, archived: false })
+            : await Note.find({ workspace: workspace._id, archived: false }).sort({ updatedAt: -1 }).limit(15)
+
+        if (notes.length === 0) {
+            return res.status(200).json({
+                message: 'No notes found in this workspace to analyze',
+                results: [],
+                totals: { tasksCreated: 0, decisionsCreated: 0, insightsCreated: 0, chunksIndexed: 0 }
+            })
+        }
+
+        const results = []
+        const totals = { tasksCreated: 0, decisionsCreated: 0, insightsCreated: 0, chunksIndexed: 0 }
+
+        for (const note of notes) {
+            const outcome = await extractIntelligenceFromNote({
+                workspace,
+                note,
+                triggeredBy: req.user.id,
+                force
+            })
+            results.push({
+                roomId: note.roomId,
+                title: note.title,
+                skipped: outcome.skipped,
+                mode: outcome.mode,
+                summary: outcome.summary
+            })
+            if (!outcome.skipped) {
+                totals.tasksCreated += outcome.summary.tasksCreated || 0
+                totals.decisionsCreated += outcome.summary.decisionsCreated || 0
+                totals.insightsCreated += outcome.summary.insightsCreated || 0
+                totals.chunksIndexed += outcome.summary.chunksIndexed || 0
+            }
+        }
+
+        return res.status(200).json({
+            results,
+            totals,
+            mode: results.some((r) => r.mode === 'gemini') ? 'gemini' : 'fallback'
+        })
+    } catch (error) {
+        console.error('AI workspace extract error', error)
+        return res.status(500).json({ message: 'Unable to run workspace extraction' })
+    }
+}
+
+const searchWorkspace = async (req, res) => {
+    try {
+        const wsResult = await loadAuthorizedWorkspace(req.params.workspaceId, req.user.id)
+        if (wsResult.error) return res.status(wsResult.status).json({ message: wsResult.error })
+
+        const query = typeof req.query.q === 'string' ? req.query.q.trim() : ''
+        if (!query) return res.status(200).json({ results: [] })
+
+        const results = await searchWorkspaceKnowledge({
+            workspaceId: wsResult.workspace._id,
+            query: query.slice(0, 300),
+            limit: Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 10))
+        })
+
+        return res.status(200).json({ results })
+    } catch (error) {
+        console.error('AI workspace search error', error)
+        return res.status(500).json({ message: 'Unable to search workspace knowledge' })
+    }
+}
+
+const askWorkspace = async (req, res) => {
+    try {
+        const wsResult = await loadAuthorizedWorkspace(req.params.workspaceId, req.user.id)
+        if (wsResult.error) return res.status(wsResult.status).json({ message: wsResult.error })
+
+        const question = typeof req.body.question === 'string' ? req.body.question.trim() : ''
+        if (!question) return res.status(400).json({ message: 'Question is required' })
+        if (question.length > MAX_QUESTION_CHARS) {
+            return res.status(400).json({ message: `Question exceeds ${MAX_QUESTION_CHARS} characters` })
+        }
+
+        const history = Array.isArray(req.body.history)
+            ? req.body.history
+                .slice(-MAX_HISTORY_TURNS)
+                .filter((turn) => turn && typeof turn.content === 'string')
+                .map((turn) => ({
+                    role: turn.role === 'assistant' ? 'assistant' : 'user',
+                    content: turn.content.slice(0, MAX_HISTORY_MSG_CHARS)
+                }))
+            : []
+
+        const result = await askWorkspaceAssistant({
+            workspace: wsResult.workspace,
+            userId: req.user.id,
+            question,
+            history
+        })
+
+        return res.status(200).json(result)
+    } catch (error) {
+        console.error('AI workspace ask error', error)
+        return res.status(500).json({ message: 'Unable to answer workspace question' })
+    }
+}
+
+const getWorkspaceConversation = async (req, res) => {
+    try {
+        const wsResult = await loadAuthorizedWorkspace(req.params.workspaceId, req.user.id)
+        if (wsResult.error) return res.status(wsResult.status).json({ message: wsResult.error })
+
+        const convo = await AIConversation.findOne({
+            workspace: wsResult.workspace._id,
+            user: req.user.id,
+            scope: 'workspace'
+        })
+        return res.status(200).json({ messages: convo ? convo.messages : [] })
+    } catch (error) {
+        console.error('AI conversation fetch error', error)
+        return res.status(500).json({ message: 'Unable to load conversation' })
+    }
+}
+
+const getWorkspaceJobs = async (req, res) => {
+    try {
+        const wsResult = await loadAuthorizedWorkspace(req.params.workspaceId, req.user.id)
+        if (wsResult.error) return res.status(wsResult.status).json({ message: wsResult.error })
+
+        const jobs = await AIJob.find({ workspace: wsResult.workspace._id })
+            .populate('sourceNote', 'title roomId')
+            .sort({ createdAt: -1 })
+            .limit(20)
+        return res.status(200).json({ jobs })
+    } catch (error) {
+        console.error('AI jobs fetch error', error)
+        return res.status(500).json({ message: 'Unable to load AI jobs' })
+    }
+}
+
+module.exports = {
+    status,
+    summarize,
+    assist,
+    titles,
+    chat,
+    extractWorkspace,
+    searchWorkspace,
+    askWorkspace,
+    getWorkspaceConversation,
+    getWorkspaceJobs
+}

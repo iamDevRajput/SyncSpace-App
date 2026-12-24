@@ -289,6 +289,9 @@ const chatWithNote = async ({ noteTitle, noteContent, history, question }) => {
 }
 
 module.exports = {
+    isAiConfigured,
+    callGemini,
+    extractJson,
     getAiStatus,
     summarizeNote,
     assistWriting,
