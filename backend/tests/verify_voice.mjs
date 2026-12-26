@@ -103,7 +103,33 @@ try {
     assert.equal(chatRes.status, 200)
     assert.ok(chatRes.data.data.reply.length > 0)
 
-    console.log('✓ ALL VOICE TRANSCRIPTION & CHATBOT E2E TESTS PASSED!')
+    console.log('6. Testing long-recording background job (/api/ai/transcribe/jobs) & deduplication...')
+    const jobForm = new FormData()
+    jobForm.append('roomId', roomId)
+    jobForm.append('language', 'auto')
+    jobForm.append('durationSeconds', '1')
+    jobForm.append('audio', new Blob([wav], { type: 'audio/wav' }), 'long_sample.wav')
+    const jobStart = await api('/ai/transcribe/jobs', { method: 'POST', token: tokenA, body: jobForm })
+    assert.ok(jobStart.status === 202 || jobStart.status === 200)
+    const jobId = jobStart.data.data.job._id
+    assert.ok(jobId)
+
+    let jobFinal = null
+    for (let i = 0; i < 15; i++) {
+        const poll = await api(`/ai/transcribe/jobs/${jobId}`, { token: tokenA })
+        assert.equal(poll.status, 200)
+        jobFinal = poll.data.data
+        if (['completed', 'partial_failed', 'failed'].includes(jobFinal.status)) break
+        await new Promise((r) => setTimeout(r, 800))
+    }
+    assert.equal(jobFinal.status, 'completed')
+    assert.equal(jobFinal.progressPct, 100)
+
+    // User B must be denied access to User A's transcription job
+    const jobDenied = await api(`/ai/transcribe/jobs/${jobId}`, { token: tokenB })
+    assert.equal(jobDenied.status, 404)
+
+    console.log('✓ ALL VOICE TRANSCRIPTION, LONG-JOB & CHATBOT E2E TESTS PASSED!')
 } finally {
     if (tokenA && roomId) {
         await api(`/notes/${roomId}`, { method: 'DELETE', token: tokenA }).catch(() => {})

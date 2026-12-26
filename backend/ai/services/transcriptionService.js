@@ -1,14 +1,26 @@
 const crypto = require('crypto')
+const fs = require('fs')
+const fsp = require('fs/promises')
+const os = require('os')
+const path = require('path')
+const { execFile } = require('child_process')
+const { promisify } = require('util')
+const ffmpegPath = require('ffmpeg-static')
+const ffprobePath = require('ffprobe-static').path
 const aiService = require('../aiService')
 const { recordAiUsage } = require('./usageLogger')
+const TranscriptionJob = require('../../models/TranscriptionJob')
+
+const execFileAsync = promisify(execFile)
 
 const DEFAULT_TRANSCRIBE_MODEL = 'gemini-transcribe-1'
-const MAX_AUDIO_FILE_BYTES = Number(process.env.MAX_AUDIO_FILE_BYTES) || 20 * 1024 * 1024
-const MAX_AUDIO_DURATION_SEC = Number(process.env.MAX_AUDIO_DURATION_SEC) || 600
-const TRANSCRIBE_TIMEOUT_MS = 45000
+const MAX_AUDIO_FILE_BYTES = Number(process.env.MAX_AUDIO_FILE_BYTES) || 100 * 1024 * 1024
+const MAX_AUDIO_DURATION_SEC = Number(process.env.MAX_AUDIO_DURATION_SEC) || 3600
+const SEGMENT_DURATION_SEC = Number(process.env.TRANSCRIBE_SEGMENT_SEC) || 300
+const SEGMENT_OVERLAP_SEC = 5
+const TRANSCRIBE_TIMEOUT_MS = 60000
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
 
-// Bounded in-memory deduplication cache (prevents duplicate charges on double-submit)
 const dedupeCache = new Map()
 const DEDUPE_TTL_MS = 5 * 60 * 1000
 
@@ -30,11 +42,12 @@ const setCachedTranscript = (key, value) => {
     dedupeCache.set(key, { value, expiresAt: Date.now() + DEDUPE_TTL_MS })
 }
 
-const validateAudioMagicBytes = (buffer, mimeType = '', originalName = '') => {
-    if (!Buffer.isBuffer(buffer) || buffer.length < 12) {
+const validateAudioMagicBytes = (buffer, mimeType = '', originalName = '', totalSize = null) => {
+    const sizeToCheck = totalSize !== null ? totalSize : (Buffer.isBuffer(buffer) ? buffer.length : 0)
+    if (!Buffer.isBuffer(buffer) || buffer.length < 12 || sizeToCheck < 12) {
         return { valid: false, reason: 'Audio file is empty or too small' }
     }
-    if (buffer.length > MAX_AUDIO_FILE_BYTES) {
+    if (sizeToCheck > MAX_AUDIO_FILE_BYTES) {
         return { valid: false, reason: `Audio file exceeds ${Math.round(MAX_AUDIO_FILE_BYTES / (1024 * 1024))}MB limit` }
     }
 
@@ -46,9 +59,7 @@ const validateAudioMagicBytes = (buffer, mimeType = '', originalName = '') => {
     const isWebm = buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3
     const isOgg = headAscii.startsWith('OggS')
     const isMp4OrM4a = buffer.subarray(4, 8).toString('ascii') === 'ftyp'
-    const isMp3 =
-        headAscii.startsWith('ID3') ||
-        (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)
+    const isMp3 = headAscii.startsWith('ID3') || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)
 
     if (isWav) return { valid: true, normalizedMime: 'audio/wav' }
     if (isWebm) return { valid: true, normalizedMime: 'audio/webm' }
@@ -59,6 +70,48 @@ const validateAudioMagicBytes = (buffer, mimeType = '', originalName = '') => {
     return {
         valid: false,
         reason: 'Invalid audio file signature. Supported formats: WAV, MP3, WebM, OGG, M4A/MP4.'
+    }
+}
+
+const validateAudioFileHeader = async (filePath, mimeType, originalName) => {
+    const stat = await fsp.stat(filePath)
+    const fh = await fsp.open(filePath, 'r')
+    try {
+        const header = Buffer.alloc(16)
+        const { bytesRead } = await fh.read(header, 0, 16, 0)
+        return validateAudioMagicBytes(header.subarray(0, bytesRead), mimeType, originalName, stat.size)
+    } finally {
+        await fh.close()
+    }
+}
+
+const hashFileStream = (filePath) =>
+    new Promise((resolve, reject) => {
+        const hash = crypto.createHash('sha256')
+        const stream = fs.createReadStream(filePath)
+        stream.on('data', (chunk) => hash.update(chunk))
+        stream.on('end', () => resolve(hash.digest('hex')))
+        stream.on('error', reject)
+    })
+
+const probeAudioMetadata = async (filePath) => {
+    const { stdout } = await execFileAsync(ffprobePath, [
+        '-v', 'error',
+        '-select_streams', 'a:0',
+        '-show_entries', 'stream=codec_name,sample_rate,channels:format=duration',
+        '-of', 'json',
+        filePath
+    ], { timeout: 15000 })
+
+    const parsed = JSON.parse(stdout || '{}')
+    const hasAudioStream = Array.isArray(parsed.streams) && parsed.streams.length > 0
+    if (!hasAudioStream) {
+        throw new Error('Uploaded file contains no valid audio stream.')
+    }
+    const duration = Number(parsed?.format?.duration || 0)
+    return {
+        durationSeconds: Number.isFinite(duration) ? Math.round(duration) : 0,
+        codec: parsed.streams[0].codec_name || ''
     }
 }
 
@@ -113,7 +166,7 @@ const callGeminiTranscribe = async ({ buffer, mimeType, language, meta = {} }) =
 
     for (let attempt = 0; attempt <= 2; attempt++) {
         const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), TRANSCRIBE_TIMEOUT_MS)
+        const timeout = setTimeout(() => controller.abort(), TRANSCRIBE_TIMEOUT_MS)
 
         try {
             const response = await fetch(endpoint, {
@@ -180,9 +233,279 @@ const callGeminiTranscribe = async ({ buffer, mimeType, language, meta = {} }) =
             if (err.name === 'AbortError' && attempt < 2) continue
             throw err
         } finally {
-            clearTimeout(timer)
+            clearTimeout(timeout)
         }
     }
+}
+
+/**
+ * Merges ordered segment transcripts while deduplicating short boundary overlaps
+ * (3 to 12 matching words between end of previous segment and start of next segment).
+ */
+const mergeSegmentTranscripts = (segments) => {
+    const ordered = [...segments].sort((a, b) => a.index - b.index)
+    let mergedWords = []
+
+    for (const seg of ordered) {
+        const text = String(seg.transcript || '').trim()
+        if (!text) continue
+        const nextWords = text.split(/\s+/).filter(Boolean)
+        if (mergedWords.length === 0) {
+            mergedWords = nextWords
+            continue
+        }
+
+        const maxOverlap = Math.min(12, mergedWords.length, nextWords.length)
+        let overlapCount = 0
+        for (let k = maxOverlap; k >= 3; k--) {
+            const tail = mergedWords.slice(-k).map((w) => w.toLowerCase().replace(/[.,!?।]/g, '')).join(' ')
+            const head = nextWords.slice(0, k).map((w) => w.toLowerCase().replace(/[.,!?।]/g, '')).join(' ')
+            if (tail === head) {
+                overlapCount = k
+                break
+            }
+        }
+        mergedWords = mergedWords.concat(nextWords.slice(overlapCount))
+    }
+
+    return mergedWords.join(' ').trim()
+}
+
+const buildSegmentPlan = (durationSeconds, segmentSec = SEGMENT_DURATION_SEC, overlapSec = SEGMENT_OVERLAP_SEC) => {
+    const total = Math.max(1, Number(durationSeconds) || 1)
+    if (total <= segmentSec) {
+        return [{ index: 0, startSec: 0, endSec: total }]
+    }
+    const windows = []
+    let start = 0
+    let idx = 0
+    while (start < total) {
+        const end = Math.min(total, start + segmentSec)
+        windows.push({ index: idx, startSec: start, endSec: end })
+        if (end >= total) break
+        start = Math.max(start + 1, end - overlapSec)
+        idx += 1
+    }
+    return windows
+}
+
+const splitAudioIntoWavSegments = async ({ inputPath, outDir, durationSeconds }) => {
+    await fsp.mkdir(outDir, { recursive: true })
+    const plan = buildSegmentPlan(durationSeconds)
+    const segments = []
+
+    for (const item of plan) {
+        const segPath = path.join(outDir, `seg_${String(item.index).padStart(4, '0')}.wav`)
+        const segDur = Math.max(1, item.endSec - item.startSec)
+        await execFileAsync(ffmpegPath, [
+            '-y',
+            '-ss', String(item.startSec),
+            '-t', String(segDur),
+            '-i', inputPath,
+            '-vn',
+            '-acodec', 'pcm_s16le',
+            '-ar', '16000',
+            '-ac', '1',
+            segPath
+        ], { timeout: 60000 })
+
+        segments.push({
+            index: item.index,
+            startSec: item.startSec,
+            endSec: item.endSec,
+            status: 'pending',
+            tempPath: segPath
+        })
+    }
+
+    return segments
+}
+
+const cleanupTempDir = async (dirPath) => {
+    if (!dirPath) return
+    await fsp.rm(dirPath, { recursive: true, force: true }).catch(() => {})
+}
+
+const processTranscriptionJob = async (jobId) => {
+    const job = await TranscriptionJob.findById(jobId)
+    if (!job || job.status === 'cancelled') return
+
+    job.status = 'processing'
+    await job.save()
+
+    for (const seg of job.segments) {
+        const latest = await TranscriptionJob.findById(jobId).select('status').lean()
+        if (!latest || latest.status === 'cancelled') {
+            await cleanupTempDir(job.tempDir)
+            return
+        }
+
+        if (seg.status === 'completed') continue
+        seg.status = 'processing'
+        seg.errorMessage = ''
+        await job.save()
+
+        try {
+            const buf = await fsp.readFile(seg.tempPath)
+            const res = await callGeminiTranscribe({
+                buffer: buf,
+                mimeType: 'audio/wav',
+                language: job.language,
+                meta: { userId: job.user, workspaceId: job.workspace }
+            })
+            seg.transcript = res.transcript
+            seg.status = 'completed'
+            job.model = res.model || job.model
+        } catch (err) {
+            seg.status = 'failed'
+            seg.errorMessage = err.message || 'Segment transcription failed'
+        }
+
+        const completedCount = job.segments.filter((s) => s.status === 'completed').length
+        const failedCount = job.segments.filter((s) => s.status === 'failed').length
+        job.completedSegments = completedCount
+        job.failedSegments = failedCount
+        job.progressPct = Math.round((completedCount / Math.max(1, job.totalSegments)) * 100)
+        await job.save()
+    }
+
+    const allCompleted = job.segments.every((s) => s.status === 'completed')
+    if (allCompleted) {
+        const merged = mergeSegmentTranscripts(job.segments)
+        const words = merged ? merged.split(/\s+/).filter(Boolean) : []
+        const hasUnclear = /\[unclear\]|\[inaudible\]/i.test(merged)
+        job.mergedTranscript = merged
+        job.detectedLanguage = detectLanguageLabel(merged, job.language)
+        job.wordCount = words.length
+        job.isIncomplete = words.length === 0 || hasUnclear
+        job.status = 'completed'
+        job.progressPct = 100
+        await job.save()
+        await cleanupTempDir(job.tempDir)
+    } else {
+        job.status = 'partial_failed'
+        job.errorMessage = `${job.failedSegments} segment(s) failed. You can retry failed segments.`
+        await job.save()
+    }
+}
+
+const startLongTranscriptionJob = async ({
+    filePath,
+    mimeType,
+    originalName,
+    language = 'auto',
+    clientDurationSec = 0,
+    userId,
+    workspaceId = null,
+    roomId = ''
+}) => {
+    const tempDir = path.join(os.tmpdir(), 'syncspace-audio', `job_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`)
+    try {
+        const sig = await validateAudioFileHeader(filePath, mimeType, originalName)
+        if (!sig.valid) {
+            const err = new Error(sig.reason)
+            err.status = 400
+            throw err
+        }
+
+        const meta = await probeAudioMetadata(filePath)
+        const durationSeconds = meta.durationSeconds || Number(clientDurationSec) || 1
+        if (durationSeconds > MAX_AUDIO_DURATION_SEC) {
+            const err = new Error(`Recording (${Math.round(durationSeconds / 60)} min) exceeds ${Math.round(MAX_AUDIO_DURATION_SEC / 60)} minute limit`)
+            err.status = 400
+            throw err
+        }
+
+        const audioHash = await hashFileStream(filePath)
+        const existing = await TranscriptionJob.findOne({
+            user: userId,
+            audioHash,
+            language,
+            status: { $in: ['queued', 'segmenting', 'processing', 'completed'] }
+        }).sort({ createdAt: -1 })
+
+        if (existing) {
+            await fsp.unlink(filePath).catch(() => {})
+            return { job: existing, deduplicated: true }
+        }
+
+        await fsp.mkdir(tempDir, { recursive: true })
+        const movedInput = path.join(tempDir, `source_${path.basename(filePath)}`)
+        await fsp.rename(filePath, movedInput).catch(async () => {
+            await fsp.copyFile(filePath, movedInput)
+            await fsp.unlink(filePath).catch(() => {})
+        })
+
+        const segments = await splitAudioIntoWavSegments({
+            inputPath: movedInput,
+            outDir: tempDir,
+            durationSeconds
+        })
+        await fsp.unlink(movedInput).catch(() => {})
+
+        const job = await TranscriptionJob.create({
+            user: userId,
+            workspace: workspaceId || null,
+            roomId: roomId || '',
+            audioHash,
+            language,
+            durationSeconds,
+            totalSegments: segments.length,
+            completedSegments: 0,
+            failedSegments: 0,
+            progressPct: 0,
+            status: 'queued',
+            segments,
+            tempDir
+        })
+
+        setImmediate(() => {
+            processTranscriptionJob(job._id).catch(async (err) => {
+                await TranscriptionJob.findByIdAndUpdate(job._id, {
+                    status: 'failed',
+                    errorMessage: err.message || 'Background transcription failed'
+                }).catch(() => {})
+                await cleanupTempDir(tempDir)
+            })
+        })
+
+        return { job, deduplicated: false }
+    } catch (err) {
+        await fsp.unlink(filePath).catch(() => {})
+        await cleanupTempDir(tempDir)
+        throw err
+    }
+}
+
+const getTranscriptionJob = async (jobId, userId) => {
+    return TranscriptionJob.findOne({ _id: jobId, user: userId }).lean()
+}
+
+const retryFailedTranscriptionSegments = async (jobId, userId) => {
+    const job = await TranscriptionJob.findOne({ _id: jobId, user: userId })
+    if (!job) return null
+    if (!['partial_failed', 'failed'].includes(job.status)) {
+        const err = new Error('Only failed or partial_failed jobs can be retried')
+        err.status = 400
+        throw err
+    }
+    job.status = 'queued'
+    job.errorMessage = ''
+    await job.save()
+
+    setImmediate(() => {
+        processTranscriptionJob(job._id).catch(() => {})
+    })
+    return job
+}
+
+const cancelTranscriptionJob = async (jobId, userId) => {
+    const job = await TranscriptionJob.findOne({ _id: jobId, user: userId })
+    if (!job) return null
+    job.status = 'cancelled'
+    await job.save()
+    await cleanupTempDir(job.tempDir)
+    return job
 }
 
 const transcribeAudioBuffer = async ({
@@ -213,13 +536,6 @@ const transcribeAudioBuffer = async ({
     if (!skipCache) {
         const cached = getCachedTranscript(cacheKey)
         if (cached) return { ...cached, deduplicated: true }
-    }
-
-    const provider = (process.env.TRANSCRIPTION_PROVIDER || 'gemini').trim().toLowerCase()
-    if (provider !== 'gemini') {
-        const err = new Error(`Transcription provider "${provider}" is not configured on this server`)
-        err.status = 501
-        throw err
     }
 
     const result = await callGeminiTranscribe({
@@ -353,9 +669,18 @@ const voiceChat = async ({ message, noteTitle = '', noteContent = '', transcript
 module.exports = {
     validateAudioMagicBytes,
     detectLanguageLabel,
+    mergeSegmentTranscripts,
+    buildSegmentPlan,
+    splitAudioIntoWavSegments,
+    probeAudioMetadata,
+    startLongTranscriptionJob,
+    getTranscriptionJob,
+    retryFailedTranscriptionSegments,
+    cancelTranscriptionJob,
     transcribeAudioBuffer,
     formatTranscript,
     voiceChat,
     MAX_AUDIO_FILE_BYTES,
-    MAX_AUDIO_DURATION_SEC
+    MAX_AUDIO_DURATION_SEC,
+    SEGMENT_DURATION_SEC
 }

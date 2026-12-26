@@ -1,4 +1,8 @@
 const express = require('express')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const crypto = require('crypto')
 const multer = require('multer')
 const { rateLimit } = require('express-rate-limit')
 const { requireAuth } = require('../middleware/authMiddleware')
@@ -15,13 +19,26 @@ const {
     getWorkspaceJobs,
     getWorkspaceUsage,
     transcribeAudio,
+    createTranscriptionJob,
+    getTranscriptionJobStatus,
+    retryTranscriptionJob,
+    cancelTranscriptionJobEndpoint,
     formatTranscriptEndpoint,
     voiceChatEndpoint
 } = require('./aiController')
 
+const uploadTmpDir = path.join(os.tmpdir(), 'syncspace-audio-uploads')
+fs.mkdirSync(uploadTmpDir, { recursive: true })
+
 const audioUpload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 20 * 1024 * 1024 }
+    storage: multer.diskStorage({
+        destination: (_req, _file, cb) => cb(null, uploadTmpDir),
+        filename: (_req, file, cb) => {
+            const safeExt = path.extname(file.originalname || '').slice(0, 10).replace(/[^a-zA-Z0-9.]/g, '')
+            cb(null, `${Date.now()}_${crypto.randomBytes(4).toString('hex')}${safeExt}`)
+        }
+    }),
+    limits: { fileSize: Number(process.env.MAX_AUDIO_FILE_BYTES) || 100 * 1024 * 1024 }
 })
 
 const router = express.Router()
@@ -44,6 +61,10 @@ router.post('/assist', assist)
 router.post('/titles', titles)
 router.post('/chat', chat)
 router.post('/transcribe', audioUpload.single('audio'), transcribeAudio)
+router.post('/transcribe/jobs', audioUpload.single('audio'), createTranscriptionJob)
+router.get('/transcribe/jobs/:jobId', getTranscriptionJobStatus)
+router.post('/transcribe/jobs/:jobId/retry', retryTranscriptionJob)
+router.post('/transcribe/jobs/:jobId/cancel', cancelTranscriptionJobEndpoint)
 router.post('/format-transcript', formatTranscriptEndpoint)
 router.post('/voice-chat', voiceChatEndpoint)
 

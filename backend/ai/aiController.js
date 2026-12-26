@@ -1,3 +1,4 @@
+const fsp = require('fs/promises')
 const Note = require('../models/Note')
 const AIConversation = require('../models/AIConversation')
 const AIJob = require('../models/AIJob')
@@ -365,8 +366,9 @@ const getWorkspaceUsage = async (req, res) => {
 }
 
 const transcribeAudio = async (req, res) => {
+    const filePath = req.file?.path
     try {
-        if (!req.file || !req.file.buffer) {
+        if (!filePath) {
             return res.status(400).json({ message: 'Audio file is required' })
         }
 
@@ -375,8 +377,9 @@ const transcribeAudio = async (req, res) => {
             if (!note) return
         }
 
+        const buffer = await fsp.readFile(filePath)
         const result = await transcriptionService.transcribeAudioBuffer({
-            buffer: req.file.buffer,
+            buffer,
             mimeType: req.file.mimetype,
             originalName: req.file.originalname,
             language: req.body?.language || 'auto',
@@ -393,6 +396,77 @@ const transcribeAudio = async (req, res) => {
             success: false,
             message: error.message || 'Unable to transcribe audio'
         })
+    } finally {
+        if (filePath) await fsp.unlink(filePath).catch(() => {})
+    }
+}
+
+const createTranscriptionJob = async (req, res) => {
+    const filePath = req.file?.path
+    try {
+        if (!filePath) {
+            return res.status(400).json({ success: false, message: 'Audio file is required' })
+        }
+
+        if (req.body?.roomId) {
+            const note = await authorizeNoteForAi(req, res)
+            if (!note) {
+                await fsp.unlink(filePath).catch(() => {})
+                return
+            }
+        }
+
+        const result = await transcriptionService.startLongTranscriptionJob({
+            filePath,
+            mimeType: req.file.mimetype,
+            originalName: req.file.originalname,
+            language: req.body?.language || 'auto',
+            clientDurationSec: req.body?.durationSeconds || 0,
+            userId: req.user.id,
+            workspaceId: req.body?.workspaceId || null,
+            roomId: req.body?.roomId || ''
+        })
+
+        return res.status(result.deduplicated ? 200 : 202).json({
+            success: true,
+            data: result
+        })
+    } catch (error) {
+        if (filePath) await fsp.unlink(filePath).catch(() => {})
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.message || 'Unable to start transcription job'
+        })
+    }
+}
+
+const getTranscriptionJobStatus = async (req, res) => {
+    try {
+        const job = await transcriptionService.getTranscriptionJob(req.params.jobId, req.user.id)
+        if (!job) return res.status(404).json({ success: false, message: 'Transcription job not found' })
+        return res.status(200).json({ success: true, data: job })
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message || 'Unable to fetch job status' })
+    }
+}
+
+const retryTranscriptionJob = async (req, res) => {
+    try {
+        const job = await transcriptionService.retryFailedTranscriptionSegments(req.params.jobId, req.user.id)
+        if (!job) return res.status(404).json({ success: false, message: 'Transcription job not found' })
+        return res.status(200).json({ success: true, data: job })
+    } catch (error) {
+        return res.status(error.status || 500).json({ success: false, message: error.message || 'Unable to retry job' })
+    }
+}
+
+const cancelTranscriptionJobEndpoint = async (req, res) => {
+    try {
+        const job = await transcriptionService.cancelTranscriptionJob(req.params.jobId, req.user.id)
+        if (!job) return res.status(404).json({ success: false, message: 'Transcription job not found' })
+        return res.status(200).json({ success: true, data: job })
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message || 'Unable to cancel job' })
     }
 }
 
@@ -459,6 +533,10 @@ module.exports = {
     getWorkspaceJobs,
     getWorkspaceUsage,
     transcribeAudio,
+    createTranscriptionJob,
+    getTranscriptionJobStatus,
+    retryTranscriptionJob,
+    cancelTranscriptionJobEndpoint,
     formatTranscriptEndpoint,
     voiceChatEndpoint
 }

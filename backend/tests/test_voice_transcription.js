@@ -1,7 +1,16 @@
 const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
 const {
     validateAudioMagicBytes,
-    detectLanguageLabel
+    detectLanguageLabel,
+    buildSegmentPlan,
+    mergeSegmentTranscripts,
+    splitAudioIntoWavSegments,
+    probeAudioMetadata,
+    MAX_AUDIO_FILE_BYTES,
+    MAX_AUDIO_DURATION_SEC
 } = require('../ai/services/transcriptionService')
 
 console.log('Running unit tests for Voice Notes magic-byte validation, language detection & WER...')
@@ -62,4 +71,53 @@ for (const sample of dataset) {
     assert.strictEqual(computeWer(sample.ref, sample.hyp), 0)
 }
 
-console.log('✓ All voice transcription unit & WER evaluation tests passed!')
+// 4. Long-recording segmentation plan (12m, 30m, 60m) & boundary overlap deduplication
+{
+    assert.strictEqual(MAX_AUDIO_FILE_BYTES >= 100 * 1024 * 1024, true)
+    assert.strictEqual(MAX_AUDIO_DURATION_SEC >= 3600, true)
+
+    const plan12 = buildSegmentPlan(12 * 60) // 720s -> 3 segments
+    assert.strictEqual(plan12.length, 3)
+    const plan30 = buildSegmentPlan(30 * 60) // 1800s -> 7 segments with 5s overlap
+    assert.strictEqual(plan30.length, 7)
+    const plan60 = buildSegmentPlan(60 * 60) // 3600s -> 13 segments
+    assert.strictEqual(plan60.length, 13)
+
+    const merged = mergeSegmentTranscripts([
+        { index: 1, transcript: 'React and MongoDB backend API works cleanly.' },
+        { index: 0, transcript: 'Today we verified that React and MongoDB' }
+    ])
+    assert.strictEqual(merged, 'Today we verified that React and MongoDB backend API works cleanly.')
+}
+
+// 5. Real FFprobe + FFmpeg WAV splitting verification
+;(async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss_ffmpeg_test_'))
+    try {
+        const pcm = Buffer.alloc(32000) // 1s 16kHz mono
+        const hdr = Buffer.alloc(44)
+        hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + pcm.length, 4)
+        hdr.write('WAVE', 8); hdr.write('fmt ', 12)
+        hdr.writeUInt32LE(16, 16); hdr.writeUInt16LE(1, 20)
+        hdr.writeUInt16LE(1, 22); hdr.writeUInt32LE(16000, 24)
+        hdr.writeUInt32LE(32000, 28); hdr.writeUInt16LE(2, 32)
+        hdr.writeUInt16LE(16, 34); hdr.write('data', 36)
+        hdr.writeUInt32LE(pcm.length, 40)
+        const wavPath = path.join(tmpDir, 'input.wav')
+        fs.writeFileSync(wavPath, Buffer.concat([hdr, pcm]))
+
+        const meta = await probeAudioMetadata(wavPath)
+        assert.strictEqual(meta.durationSeconds >= 1, true)
+
+        const segs = await splitAudioIntoWavSegments({
+            inputPath: wavPath,
+            outDir: path.join(tmpDir, 'out'),
+            durationSeconds: 1
+        })
+        assert.strictEqual(segs.length, 1)
+        assert.strictEqual(fs.existsSync(segs[0].tempPath), true)
+        console.log('✓ All voice transcription, FFmpeg segmentation, boundary merge & WER tests passed!')
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+})()
