@@ -126,6 +126,11 @@ Teams collaborate in notes and meetings every day, yet critical outputs routinel
 - **Decision Intelligence**: Extracts proposed and confirmed decisions with reasoning, considered/rejected alternatives, and supporting evidence; provides a searchable Decision History (`proposed`, `confirmed`, `under_review`, `superseded`, `rejected`).
 - **Blocker & Conflict Intelligence**: Flags operational/technical/academic blockers, risks, dependencies, and potential contradictions against historical workspace decisions for human review (`open`, `acknowledged`, `resolved`, `dismissed`).
 - **Knowledge Intelligence & RAG**: Chunks notes with SHA-256 content-hash deduplication, embeds with `gemini-embedding-2` (`768` dimensions), supports optional MongoDB Atlas `$vectorSearch` plus in-process cosine and lexical fallbacks, and generates cited workspace answers (`[S1]`, `[S2]`).
+- **AI Team Memory Graph**: Interactive React Flow (`@xyflow/react`) knowledge graph (`KnowledgeNode`, `KnowledgeEdge`) linking notes, decisions, tasks, blockers, meetings, and members with provenance, confidence, and orphan/outdated detection (`/api/graph`).
+- **Personalized Briefings ("What Changed Since You Were Away?")**: Incremental, deduplicated workspace activity feed (`WorkspaceActivity`, `UserWorkspaceActivity`) with priority scoring, category filters, and mark-read state (`/api/briefings`).
+- **Decision Impact Simulator**: What-If analysis engine (`/api/simulations`) combining historical decisions, tasks, blockers, Memory Graph edges, and RAG citations, explicitly separating verified facts, inferences, assumptions, and unknowns with human-gated conversion to proposed decisions.
+- **Meeting-to-Execution Intelligence**: Ingests pasted transcripts or `.txt`, `.md`, `.pdf`, and audio+transcript uploads (`/api/meetings`) to extract participants, decisions, tasks, explicit owners/deadlines, blockers, and unresolved questions with Approve/Reject review queues.
+- **AI Project Health Radar**: Transparent 100-point weighted health score (`Task Execution 35`, `Blocker Control 30`, `Decision Clarity 20`, `Ownership Coverage 15`), 7-day activity trends, member workload distribution, and historical snapshots (`/api/project-health`).
 - **Real-Time Collaborative Editor**: JWT-authenticated Socket.io rooms, live presence counts, debounced `user-typing` indicators, ~2s debounced auto-save with stale-request protection, and GFM Markdown preview.
 - **Note-Level AI Assistant**: `Ask AI`, `Summarize` (with Insert at Top/Bottom), `Rewrite` (5 modes), and non-destructive `Suggest title`.
 - **Dashboard & Export**: Workspace switcher, instant search, `All / My Notes / Shared with Me` filters, invitation links (`/?join=ROOMID`), and `.md` download.
@@ -371,8 +376,8 @@ cd frontend && npm run dev
 # Frontend lint and production build
 cd frontend && npm run lint && npm run build
 
-# Backend AI client unit & error-handling tests
-cd backend && node tests/test_ai_client.js
+# Backend AI client & foundation unit tests
+cd backend && node tests/test_ai_client.js && node tests/test_phase_features.js
 
 # Fallback extraction regression benchmark (88 cases)
 cd backend && node tests/run_eval.js
@@ -380,11 +385,11 @@ cd backend && node tests/run_eval.js
 # Unseen held-out evaluation (Fallback vs Live Gemini)
 cd backend && node tests/run_heldout_eval.js
 
-# Full local platform E2E suite (requires local MongoDB & backend running)
-cd backend && node tests/verify_platform.mjs
+# Full local platform & organizational intelligence E2E suites (requires local MongoDB & backend running)
+cd backend && node tests/verify_new_features.mjs && node tests/verify_platform.mjs
 ```
 
-Detailed evaluation breakdowns and caveats are documented in [docs/AI_EVALUATION.md](./docs/AI_EVALUATION.md).
+Architecture and design documentation: [HLD](./docs/HLD.md) · [LLD](./docs/LLD.md) · [API Documentation](./docs/API_DOCUMENTATION.md) · [Database Design](./docs/DATABASE_DESIGN.md) · [System Design Decisions](./docs/SYSTEM_DESIGN_DECISIONS.md) · [AI Evaluation](./docs/AI_EVALUATION.md).
 
 ---
 
