@@ -133,6 +133,20 @@ server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`)
 })
 
+mongoose.connection.once('open', async () => {
+    try {
+        const Message = require('./models/Message')
+        const indexes = await Message.collection.indexes()
+        const oldIdx = indexes.find((idx) => idx.name === 'conversation_1_idempotencyKey_1' && !idx.partialFilterExpression)
+        if (oldIdx) {
+            await Message.collection.dropIndex('conversation_1_idempotencyKey_1')
+            await Message.syncIndexes()
+        }
+    } catch (err) {
+        console.warn('Message index reconciliation skipped:', err.message)
+    }
+})
+
 const gracefulShutdown = (signal) => {
     console.log(`${signal} received: closing server gracefully`)
     io.close(() => {

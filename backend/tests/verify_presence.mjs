@@ -92,11 +92,9 @@ try {
     await p
 
     console.log('4. Testing closing 1 of 3 tabs for User A keeps count at 2...')
-    let countAfterClose = null
-    sB1.once('room-users', (c) => { countAfterClose = c })
+    p = waitForRoomCount(sB1, 2)
     sA3.disconnect()
-    await new Promise((r) => setTimeout(r, 250))
-    assert.equal(countAfterClose, 2)
+    await p
 
     console.log('5. Testing unauthorized user C cannot join or affect presence...')
     const sC = await connectSocket(tokenC); sockets.push(sC)
@@ -107,8 +105,9 @@ try {
     })
 
     console.log('6. Testing closing remaining tabs for User A drops count to 1...')
+    p = waitForRoomCount(sB1, 2)
     sA2.disconnect()
-    await new Promise((r) => setTimeout(r, 150))
+    await p
     p = waitForRoomCount(sB1, 1)
     sA1.disconnect()
     await p

@@ -63,6 +63,12 @@ const m1Dup = await api(`/chat/conversations/${dmId}/messages`, { method: 'POST'
 assert.equal(m1Dup.status, 200)
 assert.equal(m1Dup.data.data.deduplicated, true)
 
+// Multiple messages without idempotencyKey must not collide on null index
+const mNoKey1 = await api(`/chat/conversations/${dmId}/messages`, { method: 'POST', token: tokenA, body: { content: 'Second message without key' } })
+assert.equal(mNoKey1.status, 201)
+const mNoKey2 = await api(`/chat/conversations/${dmId}/messages`, { method: 'POST', token: tokenB, body: { content: 'Third message without key' } })
+assert.equal(mNoKey2.status, 201)
+
 const msgId = m1.data.data.message._id
 assert.equal((await api(`/chat/messages/${msgId}/react`, { method: 'POST', token: tokenB, body: { emoji: '👍' } })).status, 200)
 
