@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+
+const require = createRequire(new URL('../../frontend/package.json', import.meta.url))
+const { io: ioClient } = require('socket.io-client')
 
 const BASE_URL = process.env.TEST_API_URL || 'http://127.0.0.1:3000/api'
+const SOCKET_URL = process.env.TEST_SOCKET_URL || 'http://127.0.0.1:3000'
 const runTag = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
 
 const api = async (path, { method = 'GET', token = '', body = null } = {}) => {
@@ -189,7 +194,85 @@ try {
         assert.equal(denied.status, 403, `Expected 403 on ${ep} for unauthorized user`)
     }
 
-    console.log('✓ ALL 9 NEW FEATURE E2E & SECURITY CHECKS PASSED!')
+    console.log('10. Testing Edge Cases: Duplicate Meeting Approval, SHA-256 Dedupe, Invalid PDF, Empty Health, Graph Idempotency & Socket Isolation...')
+    // 10a. Duplicate meeting approval must not create duplicate records
+    const dupReviewRes = await api(`/meetings/${cleanup.workspaceId}/${meeting._id}/review`, {
+        method: 'POST',
+        token: cleanup.tokenA,
+        body: {
+            actionItems: meeting.extractedActionItems.map((a) => ({ itemId: a._id, status: 'approved' })),
+            decisions: meeting.extractedDecisions.map((d) => ({ itemId: d._id, status: 'approved' }))
+        }
+    })
+    assert.equal(dupReviewRes.status, 200)
+    assert.equal(dupReviewRes.data.data.createdCounts.tasks, 0)
+    assert.equal(dupReviewRes.data.data.createdCounts.decisions, 0)
+
+    // 10b. Duplicate meeting transcript deduplication
+    const dupMeetingRes = await api(`/meetings/${cleanup.workspaceId}`, {
+        method: 'POST',
+        token: cleanup.tokenA,
+        body: {
+            title: 'Sprint Architecture Sync',
+            transcript: 'Alice: We agreed to enable Redis rate limiting next sprint.\nBob will benchmark Redis memory usage by Friday.\nBlocker: Waiting on DevOps VPC peering approval.'
+        }
+    })
+    assert.equal(dupMeetingRes.status, 200)
+    assert.equal(dupMeetingRes.data.data.deduplicated, true)
+
+    // 10c. Invalid PDF signature rejection
+    const badPdfForm = new FormData()
+    badPdfForm.append('title', 'Spoofed PDF')
+    badPdfForm.append('file', new Blob(['NOT_A_REAL_PDF_EXE'], { type: 'application/pdf' }), 'spoof.pdf')
+    const badPdfRes = await api(`/meetings/${cleanup.workspaceId}`, {
+        method: 'POST',
+        token: cleanup.tokenA,
+        body: badPdfForm
+    })
+    assert.equal(badPdfRes.status, 400)
+
+    // 10d. Graph sync idempotency
+    const graphSync2 = await api(`/graph/${cleanup.workspaceId}/sync`, { method: 'POST', token: cleanup.tokenA })
+    assert.equal(graphSync2.status, 200)
+    const graphSync3 = await api(`/graph/${cleanup.workspaceId}/sync`, { method: 'POST', token: cleanup.tokenA })
+    assert.equal(graphSync3.status, 200)
+    assert.equal(graphSync2.data.data.nodes.length, graphSync3.data.data.nodes.length)
+    assert.equal(graphSync2.data.data.edges.length, graphSync3.data.data.edges.length)
+
+    // 10e. Empty workspace health scoring
+    const emptyWsRes = await api('/workspaces', {
+        method: 'POST',
+        token: cleanup.tokenA,
+        body: { name: `Empty Health ${runTag}`, primaryMode: 'research' }
+    })
+    assert.equal(emptyWsRes.status, 201)
+    const emptyHealthRes = await api(`/project-health/${emptyWsRes.data.workspace._id}`, { token: cleanup.tokenA })
+    assert.equal(emptyHealthRes.status, 200)
+    assert.equal(emptyHealthRes.data.data.score, 100)
+    assert.equal(emptyHealthRes.data.data.breakdown.taskExecution, 35)
+    assert.equal(emptyHealthRes.data.data.breakdown.blockerControl, 30)
+    assert.equal(emptyHealthRes.data.data.breakdown.decisionClarity, 20)
+    assert.equal(emptyHealthRes.data.data.breakdown.ownershipCoverage, 15)
+
+    // 10f. Unauthorized Socket.io join-workspace rejection
+    await new Promise((resolve, reject) => {
+        const sock = ioClient(SOCKET_URL, { auth: { token: tokenB }, transports: ['websocket'] })
+        const timer = setTimeout(() => { sock.disconnect(); reject(new Error('Socket test timeout')) }, 5000)
+        sock.on('connect', () => sock.emit('join-workspace', cleanup.workspaceId))
+        sock.on('workspace-error', (err) => {
+            clearTimeout(timer)
+            assert.ok(err?.message)
+            sock.disconnect()
+            resolve()
+        })
+        sock.on('workspace-joined', () => {
+            clearTimeout(timer)
+            sock.disconnect()
+            reject(new Error('Unauthorized user joined workspace socket!'))
+        })
+    })
+
+    console.log('✓ ALL 10 NEW FEATURE E2E & EDGE-CASE SECURITY CHECKS PASSED!')
 } finally {
     if (cleanup.tokenA && cleanup.roomIds.length > 0) {
         for (const roomId of cleanup.roomIds) {

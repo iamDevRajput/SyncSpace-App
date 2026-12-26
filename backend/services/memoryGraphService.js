@@ -143,6 +143,8 @@ const syncWorkspaceMemoryGraph = async (workspaceId) => {
         })
     }
 
+    const decisionIdSet = new Set(decisions.map((d) => String(d._id)))
+
     for (const decision of decisions) {
         const key = makeNodeKey('Decision', decision._id)
         nodeDocs.push({
@@ -199,7 +201,7 @@ const syncWorkspaceMemoryGraph = async (workspaceId) => {
             })
         }
 
-        if (decision.supersededBy) {
+        if (decision.supersededBy && decisionIdSet.has(String(decision.supersededBy))) {
             const newerKey = makeNodeKey('Decision', decision.supersededBy)
             edgeDocs.push({
                 workspace: workspace._id,
@@ -391,13 +393,13 @@ const syncWorkspaceMemoryGraph = async (workspaceId) => {
 const getWorkspaceMemoryGraph = async (workspaceId, filters = {}) => {
     const { entityType, memberId, status, search, startDate, endDate } = filters
 
-    let nodes = await KnowledgeNode.find({ workspace: workspaceId }).lean()
-    let edges = await KnowledgeEdge.find({ workspace: workspaceId }).lean()
+    let nodes = await KnowledgeNode.find({ workspace: workspaceId }).limit(500).lean()
+    let edges = await KnowledgeEdge.find({ workspace: workspaceId }).limit(1000).lean()
 
     if (nodes.length === 0) {
         await syncWorkspaceMemoryGraph(workspaceId)
-        nodes = await KnowledgeNode.find({ workspace: workspaceId }).lean()
-        edges = await KnowledgeEdge.find({ workspace: workspaceId }).lean()
+        nodes = await KnowledgeNode.find({ workspace: workspaceId }).limit(500).lean()
+        edges = await KnowledgeEdge.find({ workspace: workspaceId }).limit(1000).lean()
     }
 
     const filteredNodes = nodes.filter((node) => {

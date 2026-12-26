@@ -202,7 +202,9 @@ const runDecisionSimulation = async ({ workspaceId, userId, scenarioPrompt, base
         estimatedComplexity: analysis.estimatedComplexity || { level: 'medium', uncertaintyNote: 'Estimated with incomplete context.' },
         analysisMode,
         summary: analysis.summary,
-        verifiedFacts: verifiedFacts.length > 0 ? analysis.verifiedFacts : verifiedFacts,
+        verifiedFacts: Array.isArray(analysis.verifiedFacts) && analysis.verifiedFacts.length > 0
+            ? analysis.verifiedFacts
+            : verifiedFacts,
         inferences: analysis.inferences,
         assumptions: analysis.assumptions,
         unknowns: analysis.unknowns,

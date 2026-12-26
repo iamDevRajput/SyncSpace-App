@@ -2,6 +2,8 @@ const Note = require('../models/Note')
 const Workspace = require('../models/Workspace')
 const { normalizeRoomId, hasNoteAccess, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
 const { isValidObjectId, hasWorkspaceAccess } = require('../utils/workspaceAccess')
+const { recordWorkspaceActivity } = require('../services/activityService')
+const { syncWorkspaceMemoryGraph } = require('../services/memoryGraphService')
 
 const createNote = async (req, res) => {
     try {
@@ -40,6 +42,22 @@ const createNote = async (req, res) => {
             roomId,
             workspace: workspaceId
         })
+        if (workspaceId) {
+            Promise.all([
+                recordWorkspaceActivity({
+                    workspaceId,
+                    actorId: userId,
+                    eventType: 'note_created',
+                    entityType: 'Note',
+                    entityId: note._id,
+                    sourceNoteId: note._id,
+                    sourceRoomId: note.roomId,
+                    title: `Note created: ${note.title}`,
+                    summary: content.slice(0, 180)
+                }),
+                syncWorkspaceMemoryGraph(workspaceId)
+            ]).catch(() => {})
+        }
         return res.status(201).json({ note })
     } catch (error) {
         console.error('Create Note Error', error)
@@ -143,6 +161,20 @@ const updateNote = async (req, res) => {
         }
 
         await note.save()
+        if (note.workspace) {
+            recordWorkspaceActivity({
+                workspaceId: note.workspace,
+                actorId: userId,
+                eventType: 'note_updated',
+                entityType: 'Note',
+                entityId: note._id,
+                sourceNoteId: note._id,
+                sourceRoomId: note.roomId,
+                title: `Note updated: ${note.title}`,
+                summary: (note.content || '').slice(0, 180),
+                dedupeWindowMs: 15 * 60 * 1000
+            }).catch(() => {})
+        }
         return res.status(200).json(note)
     } catch (error) {
         console.error('Update Note Error', error)

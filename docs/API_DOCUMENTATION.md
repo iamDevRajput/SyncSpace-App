@@ -23,14 +23,14 @@ All endpoints below require `Authorization: Bearer <jwt_token>` and enforce work
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
 | `GET` | `/api/simulations/:workspaceId` | List saved What-If decision impact simulations |
-| `POST` | `/api/simulations/:workspaceId` | Run a What-If simulation (`scenarioPrompt`, optional `baselineDecisionId`, `save`) separating facts, inferences, assumptions, unknowns |
-| `POST` | `/api/simulations/:workspaceId/:simulationId/convert` | Convert a saved simulation into a human-reviewed `proposed` Decision & optional `pending` tasks |
+| `POST` | `/api/simulations/:workspaceId` | Run a What-If simulation (`scenarioPrompt`, optional `baselineDecisionId`, `save`) separating facts, inferences, assumptions, unknowns (rate-limited: 40 req/15 min) |
+| `POST` | `/api/simulations/:workspaceId/:simulationId/convert` | Convert a saved simulation into a human-reviewed `proposed` Decision & optional `pending_review` tasks |
 
 ## 4. Meeting-to-Execution Intelligence (`/api/meetings`)
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
 | `GET` | `/api/meetings/:workspaceId` | List processed meetings & review status |
-| `POST` | `/api/meetings/:workspaceId` | Upload `.txt`, `.md`, `.pdf`, audio+transcript (`multipart/form-data`, field `file`), or pasted `transcript` |
+| `POST` | `/api/meetings/:workspaceId` | Upload `.txt`, `.md`, `.pdf` (magic-byte validated, 10 MB max, 100k chars max), audio with companion transcript, or pasted `transcript` (rate-limited: 40 req/15 min). *Note: raw audio transcription without a companion transcript is not supported.* |
 | `POST` | `/api/meetings/:workspaceId/:meetingId/review` | Human Approve/Edit/Reject extracted action items, decisions, and insights; creates linked records & updates Memory Graph |
 
 ## 5. AI Project Health Radar (`/api/project-health`)

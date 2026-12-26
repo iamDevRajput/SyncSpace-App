@@ -177,6 +177,31 @@ const updateTask = async (req, res) => {
         }
 
         await task.save()
+
+        if (changes.length > 0) {
+            const eventType = task.status === 'completed'
+                ? 'task_completed'
+                : task.assignedTo
+                    ? 'task_assigned'
+                    : 'task_created'
+            Promise.all([
+                recordWorkspaceActivity({
+                    workspaceId: result.workspace._id,
+                    actorId: req.user.id,
+                    eventType,
+                    entityType: 'ActionItem',
+                    entityId: task._id,
+                    sourceNoteId: task.sourceNote,
+                    sourceRoomId: task.sourceRoomId,
+                    title: task.status === 'completed' ? `Task completed: ${task.title}` : `Task updated: ${task.title}`,
+                    summary: changes.join(', '),
+                    targetUsers: task.assignedTo ? [task.assignedTo] : []
+                }),
+                syncWorkspaceMemoryGraph(result.workspace._id)
+            ]).catch(() => {})
+            emitWorkspaceEvent(req.app.get('io'), result.workspace._id, 'intelligence:updated', { type: 'task' })
+        }
+
         return res.status(200).json({ task })
     } catch (error) {
         console.error('Update Task Error', error)
@@ -312,6 +337,27 @@ const updateDecision = async (req, res) => {
         }
 
         await decision.save()
+
+        Promise.all([
+            recordWorkspaceActivity({
+                workspaceId: result.workspace._id,
+                actorId: req.user.id,
+                eventType: decision.status === 'superseded'
+                    ? 'decision_superseded'
+                    : decision.status === 'confirmed'
+                        ? 'decision_confirmed'
+                        : 'decision_created',
+                entityType: 'Decision',
+                entityId: decision._id,
+                sourceNoteId: decision.sourceNote,
+                sourceRoomId: decision.sourceRoomId,
+                title: `Decision ${decision.status}: ${decision.title}`,
+                summary: decision.reasoning || decision.description
+            }),
+            syncWorkspaceMemoryGraph(result.workspace._id)
+        ]).catch(() => {})
+        emitWorkspaceEvent(req.app.get('io'), result.workspace._id, 'intelligence:updated', { type: 'decision' })
+
         return res.status(200).json({ decision })
     } catch (error) {
         console.error('Update Decision Error', error)
@@ -371,6 +417,27 @@ const updateInsight = async (req, res) => {
         }
 
         await insight.save()
+
+        Promise.all([
+            recordWorkspaceActivity({
+                workspaceId: result.workspace._id,
+                actorId: req.user.id,
+                eventType: insight.status === 'resolved' || insight.status === 'dismissed'
+                    ? 'insight_resolved'
+                    : insight.type === 'conflict'
+                        ? 'conflict_detected'
+                        : 'blocker_detected',
+                entityType: 'WorkspaceInsight',
+                entityId: insight._id,
+                sourceNoteId: insight.sourceNote,
+                sourceRoomId: insight.sourceRoomId,
+                title: `${insight.type} ${insight.status}: ${insight.title}`,
+                summary: insight.description
+            }),
+            syncWorkspaceMemoryGraph(result.workspace._id)
+        ]).catch(() => {})
+        emitWorkspaceEvent(req.app.get('io'), result.workspace._id, 'intelligence:updated', { type: 'insight' })
+
         return res.status(200).json({ insight })
     } catch (error) {
         console.error('Update Insight Error', error)

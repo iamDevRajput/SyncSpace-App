@@ -12,36 +12,55 @@ const { recordWorkspaceActivity } = require('./activityService')
 const { syncWorkspaceMemoryGraph } = require('./memoryGraphService')
 const { emitWorkspaceEvent } = require('../socket/socketHandler')
 
+const MAX_TRANSCRIPT_CHARS = 100000
+
 const generateRoomCode = () => crypto.randomBytes(3).toString('hex').toUpperCase()
+
+const hasPdfSignature = (buffer) => {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 5) return false
+    return buffer.subarray(0, 5).toString('ascii') === '%PDF-'
+}
+
+const isLikelyPlainText = (buffer) => {
+    if (!Buffer.isBuffer(buffer)) return false
+    // Reject files containing NUL bytes (binary executables, archives, spoofed images)
+    return !buffer.includes(0)
+}
 
 const extractTextFromUpload = async ({ file, pastedText }) => {
     if (!file) {
-        const text = String(pastedText || '').trim()
+        const text = String(pastedText || '').trim().slice(0, MAX_TRANSCRIPT_CHARS)
         return { text, sourceType: 'paste', fileName: '' }
     }
 
     const ext = (file.originalname.split('.').pop() || '').toLowerCase()
     if (ext === 'pdf' || file.mimetype === 'application/pdf') {
+        if (!hasPdfSignature(file.buffer)) {
+            throw new Error('Invalid PDF signature. File must be a valid PDF document.')
+        }
         const parsed = await pdfParse(file.buffer)
         return {
-            text: String(parsed?.text || '').trim(),
+            text: String(parsed?.text || '').trim().slice(0, MAX_TRANSCRIPT_CHARS),
             sourceType: 'pdf',
             fileName: file.originalname
         }
     }
 
-    if (['txt', 'md', 'markdown'].includes(ext) || file.mimetype.startsWith('text/')) {
+    if (['txt', 'md', 'markdown'].includes(ext) && (file.mimetype.startsWith('text/') || file.mimetype === 'application/octet-stream')) {
+        if (!isLikelyPlainText(file.buffer)) {
+            throw new Error('Invalid text file content. Binary data is not allowed.')
+        }
         return {
-            text: file.buffer.toString('utf8').trim(),
+            text: file.buffer.toString('utf8').trim().slice(0, MAX_TRANSCRIPT_CHARS),
             sourceType: ext === 'md' || ext === 'markdown' ? 'md' : 'txt',
             fileName: file.originalname
         }
     }
 
     if (['mp3', 'wav', 'm4a', 'ogg', 'webm'].includes(ext) || file.mimetype.startsWith('audio/')) {
-        const fallbackNote = String(pastedText || '').trim()
+        const fallbackNote = String(pastedText || '').trim().slice(0, MAX_TRANSCRIPT_CHARS)
         if (!fallbackNote) {
-            throw new Error('Audio transcription requires GEMINI_API_KEY multimodal support or a companion transcript.')
+            throw new Error('Raw audio transcription is not enabled without a companion transcript. Paste the transcript alongside the audio upload.')
         }
         return {
             text: fallbackNote,
@@ -50,7 +69,7 @@ const extractTextFromUpload = async ({ file, pastedText }) => {
         }
     }
 
-    throw new Error('Unsupported meeting file type. Allowed: .txt, .md, .pdf, or audio with transcript.')
+    throw new Error('Unsupported meeting file type. Allowed: .txt, .md, .pdf, or audio with companion transcript.')
 }
 
 const deterministicMeetingExtract = (transcriptText, title) => {
@@ -341,7 +360,20 @@ const reviewMeetingItems = async ({ workspaceId, meetingId, userId, actionItems 
     meeting.status = 'reviewed'
     await meeting.save()
 
-    await syncWorkspaceMemoryGraph(workspaceId).catch(() => {})
+    await Promise.all([
+        syncWorkspaceMemoryGraph(workspaceId),
+        recordWorkspaceActivity({
+            workspaceId,
+            actorId: userId,
+            eventType: 'meeting_processed',
+            entityType: 'Meeting',
+            entityId: meeting._id,
+            sourceNoteId: meeting.sourceNote,
+            sourceRoomId: meeting.sourceRoomId,
+            title: `Meeting reviewed: ${meeting.title}`,
+            summary: `Approved ${createdCounts.tasks} task(s), ${createdCounts.decisions} decision(s), ${createdCounts.insights} insight(s).`
+        })
+    ]).catch(() => {})
     emitWorkspaceEvent(io, workspaceId, 'graph:updated', { reason: 'meeting_reviewed', meetingId: meeting._id })
 
     return { meeting, createdCounts }
