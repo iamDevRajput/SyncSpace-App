@@ -5,6 +5,7 @@ import socket from '../socket/socket'
 import OnlineUsers from '../components/OnlineUsers'
 import MarkdownPreview from '../components/MarkdownPreview'
 import AiSidebar from '../components/AiSidebar'
+import RoomDiscussionDrawer from '../components/RoomDiscussionDrawer'
 
 function Editor() {
     const { roomId } = useParams()
@@ -13,6 +14,7 @@ function Editor() {
     const [content, setContent] = useState('')
     const [workspaceId, setWorkspaceId] = useState(null)
     const [onlineUsers, setOnlineUsers] = useState(1)
+    const [onlineUserIds, setOnlineUserIds] = useState([])
     const [saveStatus, setSaveStatus] = useState('saved') // 'idle' | 'unsaved' | 'saving' | 'saved' | 'error'
     const [copied, setCopied] = useState(false)
     const [loading, setLoading] = useState(true)
@@ -20,6 +22,7 @@ function Editor() {
 
     // UI modes
     const [viewMode, setViewMode] = useState('write') // 'write' | 'preview'
+    const [discussionOpen, setDiscussionOpen] = useState(false)
     const [aiOpen, setAiOpen] = useState(false)
     const [aiTab, setAiTab] = useState('chat')
     const [hasSelection, setHasSelection] = useState(false)
@@ -138,6 +141,11 @@ function Editor() {
         }
 
         const handleRoomUsers = (count) => setOnlineUsers(count)
+        const handleRoomOnlineUsers = (payload) => {
+            if (Array.isArray(payload?.userIds)) {
+                setOnlineUserIds(payload.userIds)
+            }
+        }
 
         const handleUserTyping = (payload) => {
             const userName = typeof payload === 'string' ? payload : payload?.userName
@@ -171,6 +179,7 @@ function Editor() {
 
         socket.on('note-change', handleNoteChange)
         socket.on('room-users', handleRoomUsers)
+        socket.on('room-online-users', handleRoomOnlineUsers)
         socket.on('user-typing', handleUserTyping)
         socket.on('room-error', handleRoomError)
         socket.on('connect_error', handleConnectError)
@@ -183,6 +192,7 @@ function Editor() {
             socket.emit('leave-room', roomId)
             socket.off('note-change', handleNoteChange)
             socket.off('room-users', handleRoomUsers)
+            socket.off('room-online-users', handleRoomOnlineUsers)
             socket.off('user-typing', handleUserTyping)
             socket.off('room-error', handleRoomError)
             socket.off('connect_error', handleConnectError)
@@ -298,7 +308,7 @@ function Editor() {
                             <span className="sm:hidden text-ink-2 text-[10px] font-mono">{roomId?.slice(0, 6)}</span>
                         </button>
 
-                        {/* Write / Preview Segmented Control */}
+                        {/* Write / Preview / Discussion Segmented Control */}
                         <div className="flex p-0.5 rounded-full border border-edge bg-surface-2">
                             <button
                                 onClick={() => setViewMode('write')}
@@ -319,6 +329,16 @@ function Editor() {
                                 }`}
                             >
                                 Preview
+                            </button>
+                            <button
+                                onClick={() => setDiscussionOpen((prev) => !prev)}
+                                className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                                    discussionOpen
+                                        ? 'bg-accent text-accent-fg shadow-xs'
+                                        : 'text-ink-2 hover:text-ink'
+                                }`}
+                            >
+                                Discussion
                             </button>
                         </div>
                     </div>
@@ -452,6 +472,18 @@ function Editor() {
                         )}
                     </div>
                 </main>
+
+                <RoomDiscussionDrawer
+                    isOpen={discussionOpen}
+                    onClose={() => setDiscussionOpen(false)}
+                    roomId={roomId}
+                    workspaceId={workspaceId}
+                    onlineUserIds={onlineUserIds}
+                    onInsertIntoNote={(snippet) => {
+                        const nextContent = `${content}\n\n${snippet}`.trim()
+                        applyLocalEdit(title, nextContent)
+                    }}
+                />
 
                 <AiSidebar
                     isOpen={aiOpen}

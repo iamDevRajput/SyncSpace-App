@@ -1,5 +1,6 @@
 const { sendSuccess, sendError } = require('../utils/apiResponse')
 const chatService = require('../services/chatService')
+const roomConclusionService = require('../ai/services/roomConclusionService')
 const Notification = require('../models/Notification')
 
 const getInbox = async (req, res) => {
@@ -276,7 +277,138 @@ const markNotificationsRead = async (req, res) => {
     }
 }
 
+const getRoomDiscussion = async (req, res) => {
+    try {
+        const result = await chatService.getOrCreateRoomConversation(req.params.roomId, req.user.id)
+        return sendSuccess(res, { conversation: result.conversation, note: result.note }, 'Room discussion ready')
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to load room discussion', err.status || 400, 'ROOM_DISCUSSION_FAILED')
+    }
+}
+
+const getRoomParticipants = async (req, res) => {
+    try {
+        const participants = await chatService.getRoomParticipants(req.params.roomId, req.user.id)
+        return sendSuccess(res, participants, 'Room participants retrieved')
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to load room participants', err.status || 400, 'ROOM_PARTICIPANTS_FAILED')
+    }
+}
+
+const startRoomMemberDm = async (req, res) => {
+    try {
+        const result = await chatService.startOrGetRoomMemberDm({
+            roomId: req.params.roomId,
+            fromUserId: req.user.id,
+            targetUserId: req.params.targetUserId
+        })
+        return sendSuccess(res, result, 'Private chat ready')
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to start private chat', err.status || 400, 'ROOM_DM_FAILED')
+    }
+}
+
+const togglePinMessage = async (req, res) => {
+    try {
+        const io = req.app.get('io')
+        const result = await chatService.togglePinMessage({
+            conversationId: req.params.conversationId,
+            messageId: req.params.messageId,
+            userId: req.user.id,
+            io
+        })
+        return sendSuccess(res, result, result.pinned ? 'Message pinned' : 'Message unpinned')
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to toggle pin', err.status || 400, 'PIN_FAILED')
+    }
+}
+
+const searchMessages = async (req, res) => {
+    try {
+        const items = await chatService.searchConversationMessages({
+            conversationId: req.params.conversationId,
+            userId: req.user.id,
+            q: req.query.q || '',
+            limit: req.query.limit
+        })
+        return sendSuccess(res, items, 'Search results')
+    } catch (err) {
+        return sendError(res, err.message || 'Search failed', err.status || 400, 'SEARCH_FAILED')
+    }
+}
+
+const generateRoomConclusion = async (req, res) => {
+    try {
+        const result = await roomConclusionService.generateRoomConclusion({
+            roomId: req.params.roomId,
+            conversationId: req.body?.conversationId || null,
+            userId: req.user.id,
+            scope: req.body?.scope || 'room',
+            selectedMessageIds: req.body?.selectedMessageIds || []
+        })
+        return sendSuccess(res, result, 'AI conclusion generated', 201)
+    } catch (err) {
+        return sendError(res, err.message || 'AI conclusion failed', err.status || 400, err.code || 'ROOM_AI_CONCLUSION_FAILED')
+    }
+}
+
+const approveRoomConclusion = async (req, res) => {
+    try {
+        const doc = await roomConclusionService.approveConclusion({
+            roomId: req.params.roomId,
+            conclusionId: req.params.conclusionId,
+            userId: req.user.id
+        })
+        return sendSuccess(res, doc, 'Conclusion approved')
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to approve conclusion', err.status || 400, 'APPROVE_CONCLUSION_FAILED')
+    }
+}
+
+const createTaskFromRoomConclusion = async (req, res) => {
+    try {
+        const result = await roomConclusionService.createTaskFromConclusion({
+            roomId: req.params.roomId,
+            conclusionId: req.params.conclusionId,
+            userId: req.user.id,
+            title: req.body?.title,
+            assigneeId: req.body?.assigneeId || null,
+            dueDateText: req.body?.dueDateText || '',
+            sourceMessageId: req.body?.sourceMessageId || null
+        })
+        return sendSuccess(res, result, result.deduplicated ? 'Existing task matched' : 'Task created', result.deduplicated ? 200 : 201)
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to create task', err.status || 400, 'CONCLUSION_TASK_FAILED')
+    }
+}
+
+const saveDecisionFromRoomConclusion = async (req, res) => {
+    try {
+        const result = await roomConclusionService.saveDecisionFromConclusion({
+            roomId: req.params.roomId,
+            conclusionId: req.params.conclusionId,
+            userId: req.user.id,
+            title: req.body?.title,
+            reasoning: req.body?.reasoning || '',
+            supportingEvidence: req.body?.supportingEvidence || '',
+            sourceMessageId: req.body?.sourceMessageId || null
+        })
+        return sendSuccess(res, result, result.deduplicated ? 'Existing decision matched' : 'Decision saved', result.deduplicated ? 200 : 201)
+    } catch (err) {
+        return sendError(res, err.message || 'Unable to save decision', err.status || 400, 'CONCLUSION_DECISION_FAILED')
+    }
+}
+
 module.exports = {
+    getRoomDiscussion,
+    getRoomParticipants,
+    startRoomMemberDm,
+    togglePinMessage,
+    searchMessages,
+    generateRoomConclusion,
+    approveRoomConclusion,
+    createTaskFromRoomConclusion,
+    saveDecisionFromRoomConclusion,
     getInbox,
     sendRequest,
     getRequests,

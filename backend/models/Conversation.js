@@ -3,7 +3,7 @@ const mongoose = require('mongoose')
 const conversationSchema = new mongoose.Schema({
     type: {
         type: String,
-        enum: ['dm', 'group', 'workspace_channel', 'meeting_chat', 'community_channel'],
+        enum: ['dm', 'group', 'room_group', 'workspace_channel', 'meeting_chat', 'community_channel'],
         required: true,
         index: true
     },
@@ -28,6 +28,18 @@ const conversationSchema = new mongoose.Schema({
     workspace: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Workspace',
+        default: null,
+        index: true
+    },
+    roomId: {
+        type: String,
+        trim: true,
+        uppercase: true,
+        default: undefined
+    },
+    note: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Note',
         default: null,
         index: true
     },
@@ -79,5 +91,9 @@ const conversationSchema = new mongoose.Schema({
 
 conversationSchema.index({ workspace: 1, channelSlug: 1 })
 conversationSchema.index({ community: 1, channelSlug: 1 })
+conversationSchema.index(
+    { roomId: 1, type: 1 },
+    { unique: true, partialFilterExpression: { type: 'room_group', roomId: { $type: 'string' } } }
+)
 
 module.exports = mongoose.model('Conversation', conversationSchema)

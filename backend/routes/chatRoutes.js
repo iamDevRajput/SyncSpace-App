@@ -43,6 +43,15 @@ router.post('/requests/:requestId/respond', chatController.respondRequest)
 router.get('/notifications', chatController.getNotifications)
 router.post('/notifications/read', chatController.markNotificationsRead)
 
+// Room-Centric Group Discussion, Participants, Private Member DM & RAG Conclusions
+router.get('/rooms/:roomId/discussion', chatController.getRoomDiscussion)
+router.get('/rooms/:roomId/participants', chatController.getRoomParticipants)
+router.post('/rooms/:roomId/dm/:targetUserId', chatController.startRoomMemberDm)
+router.post('/rooms/:roomId/ai/conclusion', chatController.generateRoomConclusion)
+router.post('/rooms/:roomId/ai/conclusions/:conclusionId/approve', chatController.approveRoomConclusion)
+router.post('/rooms/:roomId/ai/conclusions/:conclusionId/tasks', chatController.createTaskFromRoomConclusion)
+router.post('/rooms/:roomId/ai/conclusions/:conclusionId/decisions', chatController.saveDecisionFromRoomConclusion)
+
 // Workspace & Meeting Channels
 router.get('/workspaces/:workspaceId/channels', chatController.getWorkspaceChannels)
 router.post('/workspaces/:workspaceId/channels', chatController.postWorkspaceChannel)
@@ -50,7 +59,9 @@ router.get('/meetings/:meetingId', chatController.getMeetingChat)
 
 // Messages & Attachments
 router.get('/conversations/:conversationId/messages', chatController.getMessages)
+router.get('/conversations/:conversationId/messages/search', chatController.searchMessages)
 router.post('/conversations/:conversationId/messages', chatController.postMessage)
+router.post('/conversations/:conversationId/messages/:messageId/pin', chatController.togglePinMessage)
 router.post('/conversations/:conversationId/read', chatController.markRead)
 router.post('/conversations/:conversationId/attachments', chatUpload.single('file'), chatController.uploadAttachment)
 router.get('/attachments/:attachmentId/download', chatController.downloadAttachment)

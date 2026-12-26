@@ -58,5 +58,23 @@ export const createCommunity = (payload) => API.post('/communities', payload)
 export const getCommunity = (communityId) => API.get(`/communities/${communityId}`)
 export const joinCommunity = (communityId) => API.post(`/communities/${communityId}/join`)
 export const leaveCommunity = (communityId) => API.post(`/communities/${communityId}/leave`)
+
+// Room-Centric Group Discussion, Participants, Private Member DM & RAG Conclusions
+export const getRoomDiscussion = (roomId) => API.get(`/chat/rooms/${roomId}/discussion`)
+export const getRoomParticipants = (roomId) => API.get(`/chat/rooms/${roomId}/participants`)
+export const startRoomMemberDm = (roomId, targetUserId) => API.post(`/chat/rooms/${roomId}/dm/${targetUserId}`)
+export const togglePinMessage = (conversationId, messageId) =>
+    API.post(`/chat/conversations/${conversationId}/messages/${messageId}/pin`)
+export const searchConversationMessages = (conversationId, q) =>
+    API.get(`/chat/conversations/${conversationId}/messages/search`, { params: { q } })
+
+export const generateRoomConclusion = (roomId, payload = {}) =>
+    API.post(`/chat/rooms/${roomId}/ai/conclusion`, payload)
+export const approveRoomConclusion = (roomId, conclusionId) =>
+    API.post(`/chat/rooms/${roomId}/ai/conclusions/${conclusionId}/approve`)
+export const createTaskFromRoomConclusion = (roomId, conclusionId, payload) =>
+    API.post(`/chat/rooms/${roomId}/ai/conclusions/${conclusionId}/tasks`, payload)
+export const saveDecisionFromRoomConclusion = (roomId, conclusionId, payload) =>
+    API.post(`/chat/rooms/${roomId}/ai/conclusions/${conclusionId}/decisions`, payload)
 export const moderateCommunityMember = (communityId, targetUserId, action) =>
     API.post(`/communities/${communityId}/members/${targetUserId}/moderate`, { action })

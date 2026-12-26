@@ -34,6 +34,10 @@ const socketHandler = (io) => {
 
     const emitRoomUsers = (roomId) => {
         io.to(roomId).emit('room-users', presence.getRoomUserCount(roomId))
+        io.to(roomId).emit('room-online-users', {
+            roomId,
+            userIds: presence.getRoomUserIds(roomId)
+        })
     }
     io.use(async (socket, next) => {
         try {
@@ -191,6 +195,10 @@ const socketHandler = (io) => {
             const affected = presence.removeSocketFromAllRooms(socket.user.id, socket.id)
             for (const { roomId, count } of affected) {
                 io.to(roomId).emit('room-users', count)
+                io.to(roomId).emit('room-online-users', {
+                    roomId,
+                    userIds: presence.getRoomUserIds(roomId)
+                })
             }
         })
     })

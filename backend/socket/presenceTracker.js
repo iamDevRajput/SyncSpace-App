@@ -68,6 +68,11 @@ const createPresenceTracker = () => {
         return userMap ? userMap.size : 0
     }
 
+    const getRoomUserIds = (roomId) => {
+        const userMap = rooms.get(String(roomId))
+        return userMap ? Array.from(userMap.keys()) : []
+    }
+
     const clear = () => rooms.clear()
 
     return {
@@ -75,6 +80,7 @@ const createPresenceTracker = () => {
         removePresence,
         removeSocketFromAllRooms,
         getRoomUserCount,
+        getRoomUserIds,
         clear
     }
 }

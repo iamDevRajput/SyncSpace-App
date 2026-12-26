@@ -17,6 +17,7 @@ const CommunityMember = require('../models/CommunityMember')
 const ActionItem = require('../models/ActionItem')
 const Note = require('../models/Note')
 const { loadAuthorizedWorkspace, getWorkspaceRole } = require('../utils/workspaceAccess')
+const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
 const { isAiConfigured, callGemini, extractJson } = require('../ai/aiService')
 const { transcribeAudioBuffer } = require('../ai/services/transcriptionService')
 
@@ -80,6 +81,21 @@ const authorizeConversation = async (conversationId, userId) => {
             }
         }
         return { conversation: conv, role: membership.role, membership }
+    }
+
+    if (conv.type === 'room_group') {
+        const note = await Note.findOne({ roomId: conv.roomId, archived: { $ne: true } })
+            .select('owner collaborators workspace roomId title')
+        const access = note ? await hasNoteOrWorkspaceAccess(note, userId) : { allowed: false }
+        if (!note || !access.allowed) {
+            return { error: 'Access denied for this room discussion', status: 403 }
+        }
+        return {
+            conversation: conv,
+            note,
+            role: access.isOwner ? 'owner' : 'member',
+            workspaceId: note.workspace || null
+        }
     }
 
     if (conv.type === 'workspace_channel') {
@@ -927,8 +943,226 @@ const saveConversationAsNote = async ({ conversationId, userId, messageIds = [],
     return { note }
 }
 
+const getOrCreateRoomConversation = async (rawRoomId, userId) => {
+    const roomId = normalizeRoomId(rawRoomId)
+    if (!roomId) {
+        const err = new Error('Room ID is required')
+        err.status = 400
+        throw err
+    }
+
+    const note = await Note.findOne({ roomId, archived: { $ne: true } })
+        .select('_id title roomId owner collaborators workspace')
+    if (!note) {
+        const err = new Error('Room not found')
+        err.status = 404
+        throw err
+    }
+
+    const access = await hasNoteOrWorkspaceAccess(note, userId)
+    if (!access.allowed) {
+        const err = new Error('Access denied for this room')
+        err.status = 403
+        throw err
+    }
+
+    const conv = await Conversation.findOneAndUpdate(
+        { roomId, type: 'room_group' },
+        {
+            $setOnInsert: {
+                type: 'room_group',
+                roomId,
+                note: note._id,
+                workspace: note.workspace || null,
+                title: note.title ? `${note.title} Discussion` : `Room ${roomId} Discussion`,
+                createdBy: note.owner || userId
+            }
+        },
+        { upsert: true, new: true }
+    ).lean()
+
+    await ConversationMember.findOneAndUpdate(
+        { conversation: conv._id, user: userId },
+        { $setOnInsert: { role: access.isOwner ? 'owner' : 'member' } },
+        { upsert: true, new: true }
+    )
+
+    return { conversation: conv, note, access }
+}
+
+const getRoomParticipants = async (rawRoomId, userId) => {
+    const { note } = await getOrCreateRoomConversation(rawRoomId, userId)
+    const idSet = new Set()
+    const roleMap = new Map()
+
+    if (note.owner) {
+        idSet.add(String(note.owner))
+        roleMap.set(String(note.owner), 'owner')
+    }
+    for (const cId of note.collaborators || []) {
+        const s = String(cId)
+        idSet.add(s)
+        if (!roleMap.has(s)) roleMap.set(s, 'collaborator')
+    }
+
+    if (note.workspace) {
+        const ws = await Workspace.findById(note.workspace).select('owner members').lean()
+        if (ws?.owner) {
+            const s = String(ws.owner)
+            idSet.add(s)
+            if (!roleMap.has(s)) roleMap.set(s, 'workspace_owner')
+        }
+        for (const m of ws?.members || []) {
+            if (!m?.user) continue
+            const s = String(m.user)
+            idSet.add(s)
+            if (!roleMap.has(s)) roleMap.set(s, m.role || 'member')
+        }
+    }
+
+    const users = await User.find({ _id: { $in: Array.from(idSet) }, accountStatus: { $ne: 'suspended' } })
+        .select('name displayName username avatarUrl designation showLastSeen lastSeenAt')
+        .lean()
+
+    return users.map((u) => ({
+        _id: u._id,
+        name: u.name,
+        displayName: u.displayName || u.name,
+        username: u.username || '',
+        avatarUrl: u.avatarUrl || '',
+        designation: u.designation || '',
+        role: roleMap.get(String(u._id)) || 'member',
+        lastSeenAt: u.showLastSeen === false ? null : u.lastSeenAt
+    }))
+}
+
+const startOrGetRoomMemberDm = async ({ roomId: rawRoomId, fromUserId, targetUserId }) => {
+    if (String(fromUserId) === String(targetUserId)) {
+        const err = new Error('Cannot start a private chat with yourself')
+        err.status = 400
+        throw err
+    }
+    const { note } = await getOrCreateRoomConversation(rawRoomId, fromUserId)
+    const targetAccess = await hasNoteOrWorkspaceAccess(note, targetUserId)
+    if (!targetAccess.allowed) {
+        const err = new Error('Target user is not an authorized participant of this room')
+        err.status = 403
+        throw err
+    }
+
+    const [me, target] = await Promise.all([
+        User.findById(fromUserId).select('blockedUsers').lean(),
+        User.findById(targetUserId).select('blockedUsers accountStatus name displayName username avatarUrl').lean()
+    ])
+    if (!target || target.accountStatus === 'suspended') {
+        const err = new Error('Target user not found')
+        err.status = 404
+        throw err
+    }
+    const iBlocked = (me?.blockedUsers || []).map(String).includes(String(targetUserId))
+    const theyBlocked = (target.blockedUsers || []).map(String).includes(String(fromUserId))
+    if (iBlocked || theyBlocked) {
+        const err = new Error('Private messaging is blocked between these accounts')
+        err.status = 403
+        throw err
+    }
+
+    const dmKey = makeDmKey(fromUserId, targetUserId)
+    const conv = await Conversation.findOneAndUpdate(
+        { dmKey },
+        { $setOnInsert: { type: 'dm', dmKey, createdBy: fromUserId } },
+        { upsert: true, new: true }
+    ).lean()
+
+    await Promise.all([
+        ConversationMember.findOneAndUpdate(
+            { conversation: conv._id, user: fromUserId },
+            { $setOnInsert: { role: 'member' } },
+            { upsert: true }
+        ),
+        ConversationMember.findOneAndUpdate(
+            { conversation: conv._id, user: targetUserId },
+            { $setOnInsert: { role: 'member' } },
+            { upsert: true }
+        )
+    ])
+
+    return {
+        conversation: conv,
+        peer: {
+            _id: target._id,
+            name: target.name,
+            displayName: target.displayName || target.name,
+            username: target.username || '',
+            avatarUrl: target.avatarUrl || ''
+        }
+    }
+}
+
+const togglePinMessage = async ({ conversationId, messageId, userId, io = null }) => {
+    const auth = await authorizeConversation(conversationId, userId)
+    if (auth.error) {
+        const err = new Error(auth.error)
+        err.status = auth.status
+        throw err
+    }
+
+    const msg = await Message.findOne({ _id: messageId, conversation: conversationId, deletedAt: null }).lean()
+    if (!msg) {
+        const err = new Error('Message not found in this conversation')
+        err.status = 404
+        throw err
+    }
+
+    const existing = (auth.conversation.pinnedMessages || []).map(String)
+    const isPinned = existing.includes(String(messageId))
+    const update = isPinned
+        ? { $pull: { pinnedMessages: msg._id } }
+        : { $addToSet: { pinnedMessages: msg._id } }
+
+    const updated = await Conversation.findByIdAndUpdate(conversationId, update, { new: true })
+        .select('pinnedMessages')
+        .lean()
+
+    if (io) {
+        io.to(`chat:${conversationId}`).emit('conversation:pinned', {
+            conversationId: String(conversationId),
+            pinnedMessages: updated.pinnedMessages
+        })
+    }
+    return { pinned: !isPinned, pinnedMessages: updated.pinnedMessages }
+}
+
+const searchConversationMessages = async ({ conversationId, userId, q = '', limit = 30 }) => {
+    const auth = await authorizeConversation(conversationId, userId)
+    if (auth.error) {
+        const err = new Error(auth.error)
+        err.status = auth.status
+        throw err
+    }
+
+    const clean = String(q || '').trim()
+    if (!clean) return []
+    const safeRegex = new RegExp(clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+
+    return Message.find({
+        conversation: conversationId,
+        deletedAt: null,
+        $or: [{ content: safeRegex }, { voiceTranscript: safeRegex }]
+    })
+        .populate('sender', 'name displayName username avatarUrl')
+        .sort({ createdAt: -1 })
+        .limit(Math.min(Math.max(Number(limit) || 30, 1), 60))
+        .lean()
+}
+
 module.exports = {
     authorizeConversation,
+    getOrCreateRoomConversation,
+    getRoomParticipants,
+    startOrGetRoomMemberDm,
+    togglePinMessage,
+    searchConversationMessages,
     sendMessageRequest,
     listMessageRequests,
     respondToMessageRequest,
