@@ -1,8 +1,11 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import Editor from './pages/Editor'
 import OAuthSuccess from './pages/OAuthSuccess'
 import IntelligenceHub from './pages/IntelligenceHub'
+
+const AdminLayout = lazy(() => import('./admin/AdminLayout'))
 
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('token')
@@ -33,6 +36,14 @@ function App() {
             <PrivateRoute>
               <IntelligenceHub />
             </PrivateRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <Suspense fallback={<div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-xs">Loading Control Center…</div>}>
+              <AdminLayout />
+            </Suspense>
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
