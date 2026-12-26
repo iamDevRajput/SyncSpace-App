@@ -68,7 +68,33 @@ const userSchema = new mongoose.Schema({
         trim: true,
         maxlength: 80,
         default: ''
-    }
+    },
+    username: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        sparse: true,
+        unique: true,
+        minlength: 3,
+        maxlength: 30
+    },
+    profileVisibility: {
+        type: String,
+        enum: ['public', 'members_only', 'private'],
+        default: 'public'
+    },
+    showInSearch: {
+        type: Boolean,
+        default: true
+    },
+    showLastSeen: {
+        type: Boolean,
+        default: true
+    },
+    blockedUsers: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User'
+    }]
 }, { timestamps: true })
 
 module.exports = mongoose.model('User', userSchema)

@@ -4,6 +4,7 @@ const User = require('../models/User')
 const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
 const { loadAuthorizedWorkspace } = require('../utils/workspaceAccess')
 const { createPresenceTracker } = require('./presenceTracker')
+const { authorizeConversation } = require('../services/chatService')
 
 const workspaceChannel = (workspaceId) => `workspace:${String(workspaceId)}`
 
@@ -138,6 +139,52 @@ const socketHandler = (io) => {
             if (!socket.data.authorizedRooms.has(channel)) return
             socket.data.authorizedRooms.delete(channel)
             socket.leave(channel)
+        })
+
+        socket.on('conversation:join', async (conversationId) => {
+            try {
+                if (!conversationId) return
+                const auth = await authorizeConversation(String(conversationId), socket.user.id)
+                if (auth.error) {
+                    socket.emit('conversation:error', { conversationId: String(conversationId), message: auth.error })
+                    return
+                }
+                const channel = `chat:${String(conversationId)}`
+                socket.data.authorizedRooms.add(channel)
+                socket.join(channel)
+                socket.emit('conversation:joined', { conversationId: String(conversationId) })
+            } catch {
+                socket.emit('conversation:error', { message: 'Unable to join conversation' })
+            }
+        })
+
+        socket.on('conversation:leave', (conversationId) => {
+            if (!conversationId) return
+            const channel = `chat:${String(conversationId)}`
+            if (!socket.data.authorizedRooms.has(channel)) return
+            socket.data.authorizedRooms.delete(channel)
+            socket.leave(channel)
+        })
+
+        socket.on('typing:start', ({ conversationId } = {}) => {
+            if (!conversationId) return
+            const channel = `chat:${String(conversationId)}`
+            if (!socket.data.authorizedRooms.has(channel)) return
+            socket.to(channel).emit('typing:start', {
+                conversationId: String(conversationId),
+                userId: socket.user.id,
+                userName: socket.user.name
+            })
+        })
+
+        socket.on('typing:stop', ({ conversationId } = {}) => {
+            if (!conversationId) return
+            const channel = `chat:${String(conversationId)}`
+            if (!socket.data.authorizedRooms.has(channel)) return
+            socket.to(channel).emit('typing:stop', {
+                conversationId: String(conversationId),
+                userId: socket.user.id
+            })
         })
 
         socket.on('disconnecting', () => {
