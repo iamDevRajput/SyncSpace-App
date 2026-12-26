@@ -21,6 +21,7 @@ const simulationRouter = require('./routes/simulationRoutes')
 const meetingRouter = require('./routes/meetingRoutes')
 const projectHealthRouter = require('./routes/projectHealthRoutes')
 const adminRouter = require('./routes/adminRoutes')
+const profileRouter = require('./routes/profileRoutes')
 const { isAiConfigured } = require('./ai/aiService')
 const { sendError } = require('./utils/apiResponse')
 
@@ -68,7 +69,7 @@ const authRateLimiter = rateLimit({
     message: { message: 'Too many authentication attempts. Please try again later.' }
 })
 
-app.use(express.json({ limit: '100kb' }))
+app.use(express.json({ limit: '500kb' }))
 app.use(cors({
     origin: allowedOrigins,
     credentials: true
@@ -86,6 +87,7 @@ app.use('/api/simulations', simulationRouter)
 app.use('/api/meetings', meetingRouter)
 app.use('/api/project-health', projectHealthRouter)
 app.use('/api/admin', adminRouter)
+app.use('/api/profile', profileRouter)
 
 app.set('io', io)
 socketHandler(io)

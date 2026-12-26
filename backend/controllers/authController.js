@@ -139,7 +139,7 @@ const login = async (req, res) => {
 const me = async (req, res) => {
     try {
         const user = await User.findById(req.user?.id)
-            .select('name email platformRole accountStatus lastLoginAt createdAt')
+            .select('name displayName email bio designation avatarUrl location platformRole accountStatus lastLoginAt createdAt')
         if (!user) {
             return res.status(404).json({ message: 'User not found' })
         }
@@ -147,7 +147,12 @@ const me = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
+                displayName: user.displayName || '',
                 email: user.email,
+                bio: user.bio || '',
+                designation: user.designation || '',
+                avatarUrl: user.avatarUrl || '',
+                location: user.location || '',
                 platformRole: user.platformRole || 'user',
                 accountStatus: user.accountStatus || 'active',
                 lastLoginAt: user.lastLoginAt,

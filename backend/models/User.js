@@ -40,6 +40,34 @@ const userSchema = new mongoose.Schema({
     tokenVersion: {
         type: Number,
         default: 0
+    },
+    displayName: {
+        type: String,
+        trim: true,
+        maxlength: 80,
+        default: ''
+    },
+    bio: {
+        type: String,
+        trim: true,
+        maxlength: 500,
+        default: ''
+    },
+    designation: {
+        type: String,
+        trim: true,
+        maxlength: 100,
+        default: ''
+    },
+    avatarUrl: {
+        type: String,
+        default: ''
+    },
+    location: {
+        type: String,
+        trim: true,
+        maxlength: 80,
+        default: ''
     }
 }, { timestamps: true })
 
