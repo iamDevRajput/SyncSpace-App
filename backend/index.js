@@ -34,6 +34,11 @@ if (missingEnv.length > 0) {
 const app = express()
 const server = http.createServer(app)
 
+// Trust the single Render reverse-proxy hop (or TRUST_PROXY_HOPS) before mounting rate limiters
+// so req.ip resolves to the real client IP without trusting spoofed leftmost X-Forwarded-For headers.
+const parsedTrustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? '1', 10)
+app.set('trust proxy', Number.isFinite(parsedTrustProxyHops) && parsedTrustProxyHops >= 0 ? parsedTrustProxyHops : 1)
+
 const allowedOrigins = [
     'http://localhost:5173',
     ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL.replace(/\/$/, '')] : [])
