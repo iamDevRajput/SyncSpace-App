@@ -80,7 +80,23 @@ function Navbar({ onLoginClick, user: userProp = null }) {
                 </button>
 
                 {/* Right */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                    {token && (
+                        <>
+                            <button
+                                onClick={() => navigate('/inbox')}
+                                className="cursor-pointer h-9 px-2.5 sm:px-3 rounded-full text-xs font-medium text-ink-2 hover:text-ink hover:bg-surface-2 transition"
+                            >
+                                Inbox
+                            </button>
+                            <button
+                                onClick={() => navigate('/communities')}
+                                className="cursor-pointer h-9 px-2.5 sm:px-3 rounded-full text-xs font-medium text-ink-2 hover:text-ink hover:bg-surface-2 transition"
+                            >
+                                Communities
+                            </button>
+                        </>
+                    )}
                     {installPrompt && (
                         <button
                             onClick={handleInstall}

@@ -8,6 +8,8 @@ import OfflineBanner from './components/OfflineBanner'
 
 const AdminLayout = lazy(() => import('./admin/AdminLayout'))
 const ProfileSettings = lazy(() => import('./pages/ProfileSettings'))
+const InboxPage = lazy(() => import('./pages/InboxPage'))
+const CommunitiesPage = lazy(() => import('./pages/CommunitiesPage'))
 
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('token')
@@ -47,6 +49,76 @@ function App() {
             <PrivateRoute>
               <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Profile…</div>}>
                 <ProfileSettings />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/inbox"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Inbox…</div>}>
+                <InboxPage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/messages/requests"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Requests…</div>}>
+                <InboxPage mode="requests" />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/messages/:conversationId"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Chat…</div>}>
+                <InboxPage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/chat"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Workspace Chat…</div>}>
+                <InboxPage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/meetings/:meetingId/chat"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Meeting Chat…</div>}>
+                <InboxPage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/communities"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Communities…</div>}>
+                <CommunitiesPage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/communities/:communityId"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Community…</div>}>
+                <CommunitiesPage />
               </Suspense>
             </PrivateRoute>
           }

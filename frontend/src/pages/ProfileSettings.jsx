@@ -8,6 +8,12 @@ import {
     changeMyPassword,
     revokeOtherSessions
 } from '../api/profile'
+import {
+    checkUsername,
+    suggestUsername,
+    updateUsername,
+    updatePrivacySettings
+} from '../api/comm'
 
 const getInitials = (name = '') => {
     const parts = String(name || 'U').trim().split(/\s+/).filter(Boolean)
@@ -64,6 +70,16 @@ export default function ProfileSettings() {
     const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
     const [pwSaving, setPwSaving] = useState(false)
 
+    const [usernameInput, setUsernameInput] = useState('')
+    const [usernameStatus, setUsernameStatus] = useState(null)
+    const [privacy, setPrivacy] = useState({
+        profileVisibility: 'public',
+        showInSearch: true,
+        showLastSeen: true
+    })
+    const [savingHandle, setSavingHandle] = useState(false)
+    const [savingPrivacy, setSavingPrivacy] = useState(false)
+
     const loadProfile = useCallback(async () => {
         setLoading(true)
         setError('')
@@ -80,6 +96,12 @@ export default function ProfileSettings() {
                     bio: p.bio || '',
                     location: p.location || '',
                     avatarUrl: p.avatarUrl || ''
+                })
+                setUsernameInput(p.username || '')
+                setPrivacy({
+                    profileVisibility: p.profileVisibility || 'public',
+                    showInSearch: p.showInSearch !== false,
+                    showLastSeen: p.showLastSeen !== false
                 })
             }
         } catch (err) {
@@ -194,6 +216,74 @@ export default function ProfileSettings() {
         setSearchParams(tab === 'profile' ? {} : { tab })
     }
 
+    const handleCheckUsername = async (val) => {
+        const cleaned = val.trim().replace(/^@/, '').toLowerCase()
+        setUsernameInput(cleaned)
+        if (cleaned.length < 3) {
+            setUsernameStatus(null)
+            return
+        }
+        try {
+            const res = await checkUsername(cleaned)
+            setUsernameStatus(res.data?.data || null)
+        } catch (err) {
+            setUsernameStatus({ available: false, reason: err.response?.data?.message || 'Unable to check' })
+        }
+    }
+
+    const handleSuggestUsername = async () => {
+        setError('')
+        try {
+            const res = await suggestUsername()
+            const suggested = res.data?.data?.username
+            if (suggested) {
+                setUsernameInput(suggested)
+                setUsernameStatus({ available: true, username: suggested })
+            }
+        } catch (err) {
+            setError(err.response?.data?.message || 'Unable to suggest username')
+        }
+    }
+
+    const handleSaveUsername = async (e) => {
+        e.preventDefault()
+        setError('')
+        setSuccess('')
+        setSavingHandle(true)
+        try {
+            const res = await updateUsername(usernameInput)
+            const updated = res.data?.data?.username
+            setProfile((p) => (p ? { ...p, username: updated } : p))
+            setUsernameInput(updated || usernameInput)
+            setUsernameStatus(null)
+            setSuccess(`Handle updated to @${updated}`)
+        } catch (err) {
+            setError(err.response?.data?.message || 'Unable to update @username')
+        } finally {
+            setSavingHandle(false)
+        }
+    }
+
+    const handleSavePrivacy = async (nextPrivacy) => {
+        setError('')
+        setSuccess('')
+        setSavingPrivacy(true)
+        try {
+            const res = await updatePrivacySettings(nextPrivacy)
+            const data = res.data?.data || nextPrivacy
+            setPrivacy({
+                profileVisibility: data.profileVisibility || 'public',
+                showInSearch: data.showInSearch !== false,
+                showLastSeen: data.showLastSeen !== false
+            })
+            setSuccess('Discovery privacy settings saved.')
+        } catch (err) {
+            setError(err.response?.data?.message || 'Unable to update privacy settings')
+        } finally {
+            setSavingPrivacy(false)
+        }
+    }
+
     return (
         <div className="min-h-screen bg-surface text-ink flex flex-col">
             <Navbar user={profile} />
@@ -248,6 +338,9 @@ export default function ProfileSettings() {
                                 <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h2 className="text-lg font-bold text-ink truncate">{profile?.displayName || profile?.name}</h2>
+                                        {profile?.username && (
+                                            <span className="text-xs font-medium text-ink-2">@{profile.username}</span>
+                                        )}
                                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-accent/15 text-accent">
                                             {profile?.platformRole === 'super_admin' ? 'Super Admin' : 'User'}
                                         </span>
@@ -513,6 +606,99 @@ export default function ProfileSettings() {
                                             Log Out This Device
                                         </button>
                                     </div>
+                                </div>
+
+                                <form onSubmit={handleSaveUsername} className="rounded-2xl border border-edge bg-surface-2 p-5 space-y-3 text-xs">
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-sm font-bold text-ink">Public @username Handle</h3>
+                                        <button
+                                            type="button"
+                                            onClick={handleSuggestUsername}
+                                            className="cursor-pointer text-[11px] text-accent font-medium hover:underline"
+                                        >
+                                            Suggest handle
+                                        </button>
+                                    </div>
+                                    <p className="text-ink-2">
+                                        People can find and message you by your @username without ever seeing your email address.
+                                    </p>
+                                    <div className="flex gap-2">
+                                        <div className="relative flex-1">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3">@</span>
+                                            <input
+                                                type="text"
+                                                value={usernameInput}
+                                                onChange={(e) => handleCheckUsername(e.target.value)}
+                                                placeholder="your_handle"
+                                                minLength={3}
+                                                maxLength={24}
+                                                className="w-full h-10 pl-7 pr-3 rounded-xl bg-surface border border-edge text-ink focus:outline-none focus:border-accent"
+                                            />
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={savingHandle || !usernameInput || usernameStatus?.available === false}
+                                            className="cursor-pointer h-10 px-4 rounded-xl bg-accent text-accent-fg font-semibold hover:bg-accent-hover disabled:opacity-50"
+                                        >
+                                            {savingHandle ? 'Saving…' : 'Save Handle'}
+                                        </button>
+                                    </div>
+                                    {usernameStatus && (
+                                        <p className={usernameStatus.available ? 'text-emerald-600' : 'text-red-500'}>
+                                            {usernameStatus.available
+                                                ? `@${usernameInput} is available`
+                                                : usernameStatus.reason || 'Handle is already taken'}
+                                        </p>
+                                    )}
+                                </form>
+
+                                <div className="rounded-2xl border border-edge bg-surface-2 p-5 space-y-3 text-xs h-fit">
+                                    <h3 className="text-sm font-bold text-ink">Discovery &amp; Presence Privacy</h3>
+                                    <div>
+                                        <label className="text-ink-2 block mb-1">Profile Visibility</label>
+                                        <select
+                                            disabled={savingPrivacy}
+                                            value={privacy.profileVisibility}
+                                            onChange={(e) => {
+                                                const next = { ...privacy, profileVisibility: e.target.value }
+                                                setPrivacy(next)
+                                                handleSavePrivacy(next)
+                                            }}
+                                            className="w-full h-10 px-3 rounded-xl bg-surface border border-edge text-ink"
+                                        >
+                                            <option value="public">Public (anyone can view profile)</option>
+                                            <option value="workspaces">Workspace Members Only</option>
+                                            <option value="private">Private</option>
+                                        </select>
+                                    </div>
+                                    <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                                        <span className="text-ink">Appear in @username search</span>
+                                        <input
+                                            type="checkbox"
+                                            disabled={savingPrivacy}
+                                            checked={privacy.showInSearch}
+                                            onChange={(e) => {
+                                                const next = { ...privacy, showInSearch: e.target.checked }
+                                                setPrivacy(next)
+                                                handleSavePrivacy(next)
+                                            }}
+                                            className="w-4 h-4 accent-accent"
+                                        />
+                                    </label>
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                                        <span className="text-ink">Show online / last seen status</span>
+                                        <input
+                                            type="checkbox"
+                                            disabled={savingPrivacy}
+                                            checked={privacy.showLastSeen}
+                                            onChange={(e) => {
+                                                const next = { ...privacy, showLastSeen: e.target.checked }
+                                                setPrivacy(next)
+                                                handleSavePrivacy(next)
+                                            }}
+                                            className="w-4 h-4 accent-accent"
+                                        />
+                                    </label>
                                 </div>
                             </div>
                         )}
