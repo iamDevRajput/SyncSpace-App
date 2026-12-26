@@ -70,10 +70,11 @@ function Navbar({ onLoginClick, user: userProp = null }) {
             <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
                 {/* Logo */}
                 <button
+                    type="button"
                     onClick={() => navigate('/')}
-                    className="cursor-pointer flex items-center gap-2 select-none group min-h-[44px]"
+                    className="cursor-pointer flex items-center gap-2 select-none group min-h-[44px] px-1 -ml-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
-                    <img src="/favicon.svg" alt="SyncSpace logo" className="w-7 h-7 opacity-90 shrink-0" />
+                    <img src="/favicon.svg" alt="SyncSpace logo" className="w-7 h-7 shrink-0" />
                     <span className="text-sm font-semibold text-ink tracking-tight group-hover:text-ink transition-colors">
                         SyncSpace
                     </span>

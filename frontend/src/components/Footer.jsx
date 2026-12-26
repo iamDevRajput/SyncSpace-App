@@ -7,11 +7,17 @@ function Footer() {
         <p className="text-ink-2 text-xs">
           © 2026 SyncSpace · Made by Dev Rajput
         </p>
-        <nav aria-label="Footer" className="flex items-center gap-4 text-xs text-ink-2">
-          <Link to="/privacy" className="hover:text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink rounded">
+        <nav aria-label="Footer" className="flex items-center gap-2 text-xs text-ink-2">
+          <Link
+            to="/privacy"
+            className="inline-flex items-center min-h-[44px] px-2 hover:text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink rounded"
+          >
             Privacy
           </Link>
-          <Link to="/terms" className="hover:text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink rounded">
+          <Link
+            to="/terms"
+            className="inline-flex items-center min-h-[44px] px-2 hover:text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink rounded"
+          >
             Terms
           </Link>
         </nav>

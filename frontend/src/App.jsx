@@ -40,6 +40,38 @@ function App() {
           }
         />
         <Route
+          path="/note/:roomId"
+          element={
+            <PrivateRoute>
+              <Editor />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/session/:roomId"
+          element={
+            <PrivateRoute>
+              <Editor />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/room/:roomId"
+          element={
+            <PrivateRoute>
+              <Editor />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/share/:roomId"
+          element={
+            <PrivateRoute>
+              <Editor />
+            </PrivateRoute>
+          }
+        />
+        <Route
           path="/workspace/:workspaceId/intelligence"
           element={
             <PrivateRoute>
