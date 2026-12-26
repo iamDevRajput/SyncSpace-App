@@ -32,24 +32,26 @@ function ActionBar({ onCreate, onJoin, onAuthRequired }) {
 
   return (
     <>
-      <div className="mb-10 flex items-center gap-3">
+      <div className="mb-10 flex flex-wrap items-center gap-3">
         {/* New Note – primary */}
         <button
+          type="button"
           onClick={handleNewNote}
-          className="group inline-flex items-center gap-1.5 h-9 px-5 rounded-xl text-xs font-semibold bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.96] transition-all duration-200"
+          className="cursor-pointer group inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-xl text-xs font-semibold bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.96] transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
           </svg>
           New Note
         </button>
 
-        {/* Join Session – zinc border */}
+        {/* Join Session – bordered */}
         <button
+          type="button"
           onClick={handleJoinClick}
-          className="group inline-flex items-center gap-1.5 h-9 px-5 rounded-xl text-xs font-medium text-ink-2 border border-edge hover:border-ink-3 hover:text-ink active:scale-[0.96] transition-all duration-200"
+          className="cursor-pointer group inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-xl text-xs font-medium text-ink-2 border border-edge hover:border-ink-3 hover:text-ink active:scale-[0.96] transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
-          <svg className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
           <span>Join Session</span>

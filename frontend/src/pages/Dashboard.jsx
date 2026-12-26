@@ -8,10 +8,100 @@ import ActionBar from '../components/ActionBar'
 import LoginModal from '../components/LoginModal'
 import WorkspaceModal from '../components/WorkspaceModal'
 import { listWorkspaces, getWorkspaceDashboard } from '../api/intelligence'
-import { AmbientBackground, AnimatedSection, GlassPanel } from '../components/ui/DesignSystem'
+import { AmbientBackground, AnimatedSection, DepthCard, GlassPanel } from '../components/ui/DesignSystem'
 import InteractiveOrb from '../components/ui/InteractiveOrb'
 
 const WORK_PHRASES = ['all in one place.', 'always in sync.', 'ready when you are.']
+
+const PREVIEW_FEATURES = [
+    {
+        id: 'notes',
+        tag: 'Editor',
+        title: 'Collaborative Notes',
+        description: 'Write and preview Markdown together in real time with autosave, room join codes, and unique online-user presence.'
+    },
+    {
+        id: 'discussion',
+        tag: 'Room Chat',
+        title: 'Room Discussion',
+        description: 'Every note room includes a persistent group chat, reactions, pins, file sharing, and optional private 1:1 member DMs.'
+    },
+    {
+        id: 'voice',
+        tag: 'Audio AI',
+        title: 'Voice Notes + Transcription',
+        description: 'Record or upload audio in English, Hindi, or Hinglish and turn speech into structured notes inside your editor.'
+    },
+    {
+        id: 'graph',
+        tag: 'RAG Memory',
+        title: 'Team Memory Graph',
+        description: 'Generate group-only AI conclusions with source citations and explore connected decisions, tasks, and notes in 3D or 2D.'
+    }
+]
+
+function MemoryGraphPreview() {
+    const [activeNode, setActiveNode] = useState('decision')
+    const nodes = [
+        { id: 'note', label: 'Note', x: 58, y: 54, detail: 'Q3 Architecture Plan' },
+        { id: 'chat', label: 'Discussion', x: 162, y: 42, detail: 'Room #RXGBU8 thread' },
+        { id: 'decision', label: 'Decision', x: 112, y: 112, detail: 'Keep PostgreSQL' },
+        { id: 'task', label: 'Task', x: 56, y: 158, detail: 'Finalize API docs' },
+        { id: 'voice', label: 'Voice', x: 170, y: 154, detail: 'Standup transcript' }
+    ]
+    const current = nodes.find((n) => n.id === activeNode) || nodes[2]
+
+    return (
+        <div className="w-[244px] rounded-3xl sync-glass p-4 select-none">
+            <div className="flex items-center justify-between text-[10px] font-medium text-ink-2 mb-2">
+                <span>Memory Graph Preview</span>
+                <span className="font-mono text-accent">RAG</span>
+            </div>
+            <svg viewBox="0 0 224 190" className="w-full h-[168px]" role="img" aria-label="Interactive SyncSpace knowledge graph preview">
+                <g stroke="#d9cfc0" strokeWidth="1.5">
+                    <line x1="58" y1="54" x2="112" y2="112" />
+                    <line x1="162" y1="42" x2="112" y2="112" />
+                    <line x1="56" y1="158" x2="112" y2="112" />
+                    <line x1="170" y1="154" x2="112" y2="112" />
+                    <line x1="58" y1="54" x2="162" y2="42" strokeDasharray="3 3" />
+                </g>
+                {nodes.map((node) => {
+                    const isActive = node.id === activeNode
+                    return (
+                        <g
+                            key={node.id}
+                            className="cursor-pointer"
+                            onClick={() => setActiveNode(node.id)}
+                        >
+                            <circle
+                                cx={node.x}
+                                cy={node.y}
+                                r={isActive ? 20 : 15}
+                                fill={isActive ? '#c2570d' : '#f8ede3'}
+                                stroke={isActive ? '#1c1917' : '#d9cfc0'}
+                                strokeWidth={isActive ? 2 : 1.5}
+                            />
+                            <text
+                                x={node.x}
+                                y={node.y + (isActive ? 31 : 27)}
+                                textAnchor="middle"
+                                fontSize="9"
+                                fontWeight={isActive ? '700' : '500'}
+                                fill="#1c1917"
+                            >
+                                {node.label}
+                            </text>
+                        </g>
+                    )
+                })}
+            </svg>
+            <div className="mt-2 pt-2 border-t border-edge flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-ink">{current.label}</span>
+                <span className="text-ink-2 truncate max-w-[130px]">{current.detail}</span>
+            </div>
+        </div>
+    )
+}
 
 const FILTERS = [
     { id: 'all', label: 'All' },
@@ -31,6 +121,7 @@ function Dashboard() {
     const [loginError, setLoginError] = useState('')
     const [actionError, setActionError] = useState('')
     const [pendingRoomId, setPendingRoomId] = useState(null)
+    const [redirectPath, setRedirectPath] = useState('')
     const [searchQuery, setSearchQuery] = useState('')
     const [activeFilter, setActiveFilter] = useState('all')
     const navigate = useNavigate()
@@ -45,6 +136,11 @@ function Dashboard() {
         const params = new URLSearchParams(window.location.search)
         const oauthError = params.get('error')
         const joinCode = params.get('join')?.trim().toUpperCase()
+        const rawRedirect = params.get('redirect')
+        const safeRedirect =
+            rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+                ? rawRedirect
+                : ''
 
         if (oauthError === 'google_oauth_not_configured') {
             setLoginError('Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in backend/.env, or sign in with email & password.')
@@ -52,6 +148,10 @@ function Dashboard() {
             window.history.replaceState({}, '', window.location.pathname)
         } else if (oauthError) {
             setLoginError('Google sign-in failed. Please try again or use email & password.')
+            setShowLoginModal(true)
+            window.history.replaceState({}, '', window.location.pathname)
+        } else if (safeRedirect && !localStorage.getItem('token')) {
+            setRedirectPath(safeRedirect)
             setShowLoginModal(true)
             window.history.replaceState({}, '', window.location.pathname)
         } else if (joinCode) {
@@ -71,23 +171,6 @@ function Dashboard() {
             }
         }
     }, [handleAuthRequired, navigate])
-
-    // ── Typewriter: guest hero "together." ──────────────────────────
-    const [heroTyped, setHeroTyped] = useState('')
-    const [heroDeleting, setHeroDeleting] = useState(false)
-    useEffect(() => {
-        const full = 'together.'
-        let t
-        if (!heroDeleting && heroTyped.length < full.length)
-            t = setTimeout(() => setHeroTyped(full.slice(0, heroTyped.length + 1)), 110)
-        else if (!heroDeleting && heroTyped.length === full.length)
-            t = setTimeout(() => setHeroDeleting(true), 2200)
-        else if (heroDeleting && heroTyped.length > 0)
-            t = setTimeout(() => setHeroTyped(full.slice(0, heroTyped.length - 1)), 55)
-        else
-            setHeroDeleting(false)
-        return () => clearTimeout(t)
-    }, [heroTyped, heroDeleting])
 
     // ── Typewriter: workspace subtitle cycling phrases ───────────────
     const [workIdx, setWorkIdx] = useState(0)
@@ -239,25 +322,22 @@ function Dashboard() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="flex items-center justify-between gap-6">
-                                <div>
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
+                                <div className="max-w-lg">
                                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-edge bg-surface-2 text-ink-2 text-xs mb-5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                        <span className="w-1.5 h-1.5 rounded-full bg-accent" aria-hidden="true" />
                                         Real-time AI collaboration
                                     </div>
-                                    <h1 className="text-3xl font-bold text-ink tracking-tight mb-3 leading-tight">
-                                        Notes that think<br />
-                                        <span className="text-ink-2">
-                                            {heroTyped}
-                                            <span className="inline-block w-[2px] h-[1em] bg-accent align-middle ml-0.5 animate-pulse" />
-                                        </span>
+                                    <h1 className="text-3xl sm:text-4xl font-bold text-ink tracking-tight mb-3 leading-tight">
+                                        Notes that think{' '}
+                                        <span className="text-accent">together.</span>
                                     </h1>
-                                    <p className="text-ink-4 text-md max-w-sm leading-relaxed">
+                                    <p className="text-ink-2 text-base max-w-md leading-relaxed">
                                         Create, share and edit notes with your team — live, with built-in AI assistance.
                                     </p>
                                 </div>
-                                <div className="hidden md:flex items-center justify-center p-4 rounded-3xl sync-glass">
-                                    <InteractiveOrb state="idle" size={112} />
+                                <div className="hidden md:flex items-center justify-center shrink-0">
+                                    <MemoryGraphPreview />
                                 </div>
                             </div>
                         )}
@@ -441,9 +521,46 @@ function Dashboard() {
                             Loading…
                         </div>
                     ) : !isLoggedIn ? (
-                        <div className="py-10 text-center">
-                            <p className="text-ink-3 text-xs">Sign in to create and view your notes.</p>
-                        </div>
+                        <AnimatedSection delayMs={80} className="pt-2 pb-8 space-y-6">
+                            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                                <div>
+                                    <h2 className="text-lg font-semibold text-ink tracking-tight">
+                                        Everything your team needs in one room
+                                    </h2>
+                                    <p className="text-sm text-ink-2 mt-0.5">
+                                        Write together, discuss decisions, transcribe meetings, and recall context with RAG.
+                                    </p>
+                                </div>
+                                <span className="text-xs text-ink-2 font-mono">
+                                    ROOM → WRITE → DISCUSS → DECIDE
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                {PREVIEW_FEATURES.map((feat) => (
+                                    <DepthCard key={feat.id} className="p-5 flex flex-col gap-2">
+                                        <span className="self-start text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface border border-edge text-accent">
+                                            {feat.tag}
+                                        </span>
+                                        <h3 className="text-sm font-semibold text-ink">{feat.title}</h3>
+                                        <p className="text-xs text-ink-2 leading-relaxed">{feat.description}</p>
+                                    </DepthCard>
+                                ))}
+                            </div>
+
+                            <div className="rounded-2xl border border-edge bg-surface-2 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <p className="text-xs text-ink-2">
+                                    Sign in to create rooms, view your notes, and collaborate with your team.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAuthRequired(null)}
+                                    className="cursor-pointer min-h-[44px] px-5 rounded-full text-xs font-semibold bg-accent text-accent-fg hover:bg-accent-hover transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink self-start sm:self-auto"
+                                >
+                                    Sign in to start
+                                </button>
+                            </div>
+                        </AnimatedSection>
                     ) : notes.length === 0 ? (
                         <div className="py-16 text-center">
                             <p className="text-ink-3 text-md">Start creating notes!</p>
@@ -476,9 +593,10 @@ function Dashboard() {
 
                 <LoginModal
                     isOpen={showLoginModal}
-                    onClose={() => { setShowLoginModal(false); setPendingRoomId(null); setLoginError('') }}
+                    onClose={() => { setShowLoginModal(false); setPendingRoomId(null); setRedirectPath(''); setLoginError('') }}
                     onSuccess={handleLoginSuccess}
                     pendingRoomId={pendingRoomId}
+                    redirectPath={redirectPath}
                     initialError={loginError}
                 />
 

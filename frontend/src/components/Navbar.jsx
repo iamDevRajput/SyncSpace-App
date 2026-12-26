@@ -180,8 +180,9 @@ function Navbar({ onLoginClick, user: userProp = null }) {
                         </div>
                     ) : (
                         <button
+                            type="button"
                             onClick={onLoginClick}
-                            className="cursor-pointer h-9 px-4 rounded-full text-xs font-semibold bg-accent text-accent-fg hover:bg-accent-hover transition-all duration-200"
+                            className="cursor-pointer min-h-[44px] px-5 rounded-full text-xs font-semibold bg-accent text-accent-fg hover:bg-accent-hover transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                         >
                             Sign in
                         </button>

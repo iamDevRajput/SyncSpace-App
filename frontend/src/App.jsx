@@ -4,6 +4,9 @@ import Dashboard from './pages/Dashboard'
 import Editor from './pages/Editor'
 import OAuthSuccess from './pages/OAuthSuccess'
 import IntelligenceHub from './pages/IntelligenceHub'
+import NotFoundPage from './pages/NotFoundPage'
+import PrivacyPage from './pages/PrivacyPage'
+import TermsPage from './pages/TermsPage'
 import OfflineBanner from './components/OfflineBanner'
 
 const AdminLayout = lazy(() => import('./admin/AdminLayout'))
@@ -14,8 +17,9 @@ const CommunitiesPage = lazy(() => import('./pages/CommunitiesPage'))
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('token')
   if (!token) {
-    localStorage.setItem('redirectAfterLogin', window.location.pathname)
-    return <Navigate to="/" replace />
+    const target = `${window.location.pathname}${window.location.search}`
+    localStorage.setItem('redirectAfterLogin', target)
+    return <Navigate to={`/?redirect=${encodeURIComponent(target)}`} replace />
   }
   return children
 }
@@ -123,6 +127,8 @@ function App() {
             </PrivateRoute>
           }
         />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route
           path="/admin"
           element={
@@ -131,7 +137,7 @@ function App() {
             </Suspense>
           }
         />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   )
