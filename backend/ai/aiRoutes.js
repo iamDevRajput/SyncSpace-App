@@ -1,4 +1,5 @@
 const express = require('express')
+const multer = require('multer')
 const { rateLimit } = require('express-rate-limit')
 const { requireAuth } = require('../middleware/authMiddleware')
 const {
@@ -12,8 +13,16 @@ const {
     askWorkspace,
     getWorkspaceConversation,
     getWorkspaceJobs,
-    getWorkspaceUsage
+    getWorkspaceUsage,
+    transcribeAudio,
+    formatTranscriptEndpoint,
+    voiceChatEndpoint
 } = require('./aiController')
+
+const audioUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 20 * 1024 * 1024 }
+})
 
 const router = express.Router()
 
@@ -34,6 +43,9 @@ router.post('/summarize', summarize)
 router.post('/assist', assist)
 router.post('/titles', titles)
 router.post('/chat', chat)
+router.post('/transcribe', audioUpload.single('audio'), transcribeAudio)
+router.post('/format-transcript', formatTranscriptEndpoint)
+router.post('/voice-chat', voiceChatEndpoint)
 
 // Workspace-scoped Team Intelligence & RAG routes
 router.post('/workspace/:workspaceId/extract', extractWorkspace)

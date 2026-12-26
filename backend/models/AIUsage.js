@@ -15,7 +15,20 @@ const aiUsageSchema = new mongoose.Schema({
     },
     operation: {
         type: String,
-        enum: ['summarize', 'assist', 'titles', 'chat', 'extract', 'conflict_check', 'embed', 'rag_ask', 'vector_search'],
+        enum: [
+            'summarize',
+            'assist',
+            'titles',
+            'chat',
+            'extract',
+            'conflict_check',
+            'embed',
+            'rag_ask',
+            'vector_search',
+            'transcribe',
+            'format_transcript',
+            'voice_chat'
+        ],
         required: true
     },
     requestedModel: { type: String, default: '' },

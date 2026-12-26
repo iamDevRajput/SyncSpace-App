@@ -9,6 +9,7 @@ const aiService = require('./aiService')
 const { extractIntelligenceFromNote } = require('./services/extractionService')
 const { searchWorkspaceKnowledge } = require('./services/retrievalService')
 const { askWorkspaceAssistant } = require('./services/workspaceAssistantService')
+const transcriptionService = require('./services/transcriptionService')
 
 const MAX_CONTENT_CHARS = 25000
 const MAX_QUESTION_CHARS = 1000
@@ -363,6 +364,88 @@ const getWorkspaceUsage = async (req, res) => {
     }
 }
 
+const transcribeAudio = async (req, res) => {
+    try {
+        if (!req.file || !req.file.buffer) {
+            return res.status(400).json({ message: 'Audio file is required' })
+        }
+
+        if (req.body?.roomId) {
+            const note = await authorizeNoteForAi(req, res)
+            if (!note) return
+        }
+
+        const result = await transcriptionService.transcribeAudioBuffer({
+            buffer: req.file.buffer,
+            mimeType: req.file.mimetype,
+            originalName: req.file.originalname,
+            language: req.body?.language || 'auto',
+            durationSeconds: req.body?.durationSeconds || 0,
+            userId: req.user?.id,
+            workspaceId: req.body?.workspaceId || null,
+            skipCache: req.body?.skipCache === 'true'
+        })
+
+        return res.status(200).json({ success: true, data: result })
+    } catch (error) {
+        const statusCode = error.status || 500
+        return res.status(statusCode).json({
+            success: false,
+            message: error.message || 'Unable to transcribe audio'
+        })
+    }
+}
+
+const formatTranscriptEndpoint = async (req, res) => {
+    try {
+        if (req.body?.roomId) {
+            const note = await authorizeNoteForAi(req, res)
+            if (!note) return
+        }
+
+        const result = await transcriptionService.formatTranscript({
+            transcript: req.body?.transcript,
+            style: req.body?.style || 'bullets',
+            userId: req.user?.id,
+            workspaceId: req.body?.workspaceId || null
+        })
+
+        return res.status(200).json({ success: true, data: result })
+    } catch (error) {
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.message || 'Unable to format transcript'
+        })
+    }
+}
+
+const voiceChatEndpoint = async (req, res) => {
+    try {
+        let note = null
+        if (req.body?.roomId) {
+            note = await authorizeNoteForAi(req, res)
+            if (!note) return
+        }
+
+        const result = await transcriptionService.voiceChat({
+            message: req.body?.message,
+            noteTitle: note?.title || req.body?.title || '',
+            noteContent: req.body?.includeNoteContext === false ? '' : (req.body?.content ?? note?.content ?? ''),
+            transcript: req.body?.transcript || '',
+            history: req.body?.history || [],
+            userId: req.user?.id,
+            workspaceId: req.body?.workspaceId || null
+        })
+
+        return res.status(200).json({ success: true, data: result })
+    } catch (error) {
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.message || 'Unable to process voice chat request'
+        })
+    }
+}
+
 module.exports = {
     status,
     summarize,
@@ -374,5 +457,8 @@ module.exports = {
     askWorkspace,
     getWorkspaceConversation,
     getWorkspaceJobs,
-    getWorkspaceUsage
+    getWorkspaceUsage,
+    transcribeAudio,
+    formatTranscriptEndpoint,
+    voiceChatEndpoint
 }
