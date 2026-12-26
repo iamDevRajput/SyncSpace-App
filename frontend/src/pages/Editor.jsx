@@ -308,8 +308,8 @@ function Editor() {
                             <span className="sm:hidden text-ink-2 text-[10px] font-mono">{roomId?.slice(0, 6)}</span>
                         </button>
 
-                        {/* Write / Preview / Discussion Segmented Control */}
-                        <div className="flex p-0.5 rounded-full border border-edge bg-surface-2">
+                        {/* Write / Preview / Discussion Segmented Control (Desktop/Tablet) */}
+                        <div className="hidden sm:flex p-0.5 rounded-full border border-edge bg-surface-2">
                             <button
                                 onClick={() => setViewMode('write')}
                                 className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
@@ -381,11 +381,40 @@ function Editor() {
                 </div>
             </header>
 
-            {/* Mobile status bar (save state + unique online users) */}
-            <div className="sm:hidden px-4 py-1.5 border-b border-edge bg-surface flex items-center justify-between text-[11px]">
-                <span className={saveStatus === 'error' ? 'text-red-500' : saveStatus === 'saving' ? 'text-accent' : 'text-ink-2'}>
-                    {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : saveStatus === 'unsaved' ? 'Editing…' : saveStatus === 'error' ? 'Save failed' : ''}
-                </span>
+            {/* Mobile status & mode bar */}
+            <div className="sm:hidden px-3 py-2 border-b border-edge bg-surface flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex p-0.5 rounded-full border border-edge bg-surface-2">
+                    <button
+                        onClick={() => setViewMode('write')}
+                        className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                            viewMode === 'write'
+                                ? 'bg-surface text-ink shadow-xs'
+                                : 'text-ink-2 hover:text-ink'
+                        }`}
+                    >
+                        Write
+                    </button>
+                    <button
+                        onClick={() => setViewMode('preview')}
+                        className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                            viewMode === 'preview'
+                                ? 'bg-surface text-ink shadow-xs'
+                                : 'text-ink-2 hover:text-ink'
+                        }`}
+                    >
+                        Preview
+                    </button>
+                    <button
+                        onClick={() => setDiscussionOpen((prev) => !prev)}
+                        className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                            discussionOpen
+                                ? 'bg-accent text-accent-fg shadow-xs'
+                                : 'text-ink-2 hover:text-ink'
+                        }`}
+                    >
+                        Discussion
+                    </button>
+                </div>
                 <OnlineUsers users={onlineUsers} />
             </div>
 
