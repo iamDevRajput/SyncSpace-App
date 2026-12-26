@@ -13,6 +13,7 @@
 | `MONGO_URI` | Yes | MongoDB Atlas connection string |
 | `JWT_SECRET` | Yes | Strong secret for signing 7-day JWTs |
 | `CLIENT_URL` | Yes | Frontend origin for CORS & OAuth redirects (e.g. `https://syncspace-app-three.vercel.app`) |
+| `TRUST_PROXY_HOPS` | Optional | Reverse proxy hop count for `express-rate-limit` (defaults to `1` for Render) |
 | `PORT` | Auto | Provided by Render (`process.env.PORT \|\| 3000`) |
 | `GEMINI_API_KEY` | Optional | Enables live Gemini LLM extraction, Q&A & embeddings (graceful fallback if omitted) |
 | `GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite` (stable low-cost model) |
