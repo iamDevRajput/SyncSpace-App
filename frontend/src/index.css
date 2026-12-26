@@ -24,6 +24,14 @@
   --color-panel: rgba(245, 240, 232, 0.88);
 }
 
+:root {
+  --shadow-depth-sm: 0 2px 8px -2px rgba(28, 25, 23, 0.06), 0 1px 0 0 rgba(255, 255, 255, 0.7) inset;
+  --shadow-depth-md: 0 10px 28px -8px rgba(28, 25, 23, 0.10), 0 2px 6px -2px rgba(194, 87, 13, 0.06), 0 1px 0 0 rgba(255, 255, 255, 0.75) inset;
+  --shadow-depth-lg: 0 20px 44px -14px rgba(28, 25, 23, 0.14), 0 6px 18px -4px rgba(194, 87, 13, 0.10), 0 1px 0 0 rgba(255, 255, 255, 0.8) inset;
+  --glass-surface: rgba(248, 237, 227, 0.76);
+  --glass-border: rgba(217, 207, 192, 0.85);
+}
+
 html,
 body {
     background-color: var(--color-surface);
@@ -37,6 +45,48 @@ body {
 
 .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.sync-glass {
+    background: var(--glass-surface);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-depth-md);
+}
+
+.sync-depth-card {
+    box-shadow: var(--shadow-depth-sm);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+    transform-style: preserve-3d;
+}
+
+.sync-depth-card:hover {
+    box-shadow: var(--shadow-depth-md);
+}
+
+@keyframes fadeSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.99);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.animate-fade-up {
+    animation: fadeSlideUp 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sync-depth-card,
+    .animate-fade-up {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
 }
 
 /* Typewriter reveal — used on hero 'together.' */

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { AmbientBackground } from '../components/ui/DesignSystem'
 import {
     getMyProfile,
     updateMyProfile,
@@ -286,6 +287,7 @@ export default function ProfileSettings() {
 
     return (
         <div className="min-h-screen bg-surface text-ink flex flex-col">
+            <AmbientBackground />
             <Navbar user={profile} />
 
             <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
@@ -320,7 +322,7 @@ export default function ProfileSettings() {
                 ) : (
                     <>
                         {/* Profile Overview Banner */}
-                        <section className="rounded-2xl border border-edge bg-surface-2 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                        <section className="rounded-2xl border border-edge bg-surface-2 sync-depth-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                             <div className="flex items-center gap-4">
                                 <div className="relative shrink-0">
                                     {form.avatarUrl ? (

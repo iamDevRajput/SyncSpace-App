@@ -8,6 +8,8 @@ import ActionBar from '../components/ActionBar'
 import LoginModal from '../components/LoginModal'
 import WorkspaceModal from '../components/WorkspaceModal'
 import { listWorkspaces, getWorkspaceDashboard } from '../api/intelligence'
+import { AmbientBackground, AnimatedSection, GlassPanel } from '../components/ui/DesignSystem'
+import InteractiveOrb from '../components/ui/InteractiveOrb'
 
 const WORK_PHRASES = ['all in one place.', 'always in sync.', 'ready when you are.']
 
@@ -197,6 +199,7 @@ function Dashboard() {
         <div className="min-h-screen text-ink flex flex-col relative overflow-hidden bg-surface">
 
             {/* ── Background decorations ── */}
+            <AmbientBackground />
             <div className="pointer-events-none select-none fixed inset-0 z-0 overflow-hidden">
                 <div className="absolute -top-40 -left-40 w-[600px] h-[600px] bg-ink/[0.03] rounded-full blur-[140px]" />
                 <div className="absolute bottom-0 -right-48 w-[500px] h-[500px] bg-edge/[0.5] rounded-full blur-[120px]" />
@@ -216,43 +219,49 @@ function Dashboard() {
                 <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-12">
 
                     {/* ── Hero ── */}
-                    <div className="mb-10 relative">
+                    <AnimatedSection className="mb-10 relative">
                         {isLoggedIn ? (
-                            <>
-                                <div className="hidden sm:block absolute -top-2 right-0 w-20 opacity-[0.65] pointer-events-none select-none"
-                                    style={{ filter: 'brightness(1.9) drop-shadow(0 4px 12px rgba(160,70,10,0.7))' }}>
-                                    <img src="/penbook.png.png" alt="" className="w-full object-contain" />
+                            <div className="flex items-center justify-between gap-4">
+                                <div>
+                                    <h1 className="text-2xl font-bold text-ink tracking-tight mb-1">
+                                        {currentUser?.name ? `${currentUser.name}'s Workspace` : 'Workspace'}
+                                    </h1>
+                                    <p className="text-ink-2 text-sm">
+                                        Your notes,{' '}
+                                        <span>
+                                            {workTyped}
+                                            <span className="inline-block w-[2px] h-[0.85em] bg-accent align-middle ml-0.5 animate-pulse" />
+                                        </span>
+                                    </p>
                                 </div>
-                                <h1 className="text-2xl font-bold text-ink tracking-tight mb-1">
-                                    {currentUser?.name ? `${currentUser.name}'s Workspace` : 'Workspace'}
-                                </h1>
-                                <p className="text-ink-2 text-sm">
-                                    Your notes,{' '}
-                                    <span>
-                                        {workTyped}
-                                        <span className="inline-block w-[2px] h-[0.85em] bg-accent align-middle ml-0.5 animate-pulse" />
-                                    </span>
-                                </p>
-                            </>
+                                <div className="hidden sm:flex items-center gap-3">
+                                    <InteractiveOrb state="idle" size={64} />
+                                </div>
+                            </div>
                         ) : (
-                            <>
-                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-edge bg-surface-2 text-ink-2 text-xs mb-5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                    Real-time AI collaboration
+                            <div className="flex items-center justify-between gap-6">
+                                <div>
+                                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-edge bg-surface-2 text-ink-2 text-xs mb-5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                        Real-time AI collaboration
+                                    </div>
+                                    <h1 className="text-3xl font-bold text-ink tracking-tight mb-3 leading-tight">
+                                        Notes that think<br />
+                                        <span className="text-ink-2">
+                                            {heroTyped}
+                                            <span className="inline-block w-[2px] h-[1em] bg-accent align-middle ml-0.5 animate-pulse" />
+                                        </span>
+                                    </h1>
+                                    <p className="text-ink-4 text-md max-w-sm leading-relaxed">
+                                        Create, share and edit notes with your team — live, with built-in AI assistance.
+                                    </p>
                                 </div>
-                                <h1 className="text-3xl font-bold text-ink tracking-tight mb-3 leading-tight">
-                                    Notes that think<br />
-                                    <span className="text-ink-2">
-                                        {heroTyped}
-                                        <span className="inline-block w-[2px] h-[1em] bg-accent align-middle ml-0.5 animate-pulse" />
-                                    </span>
-                                </h1>
-                                <p className="text-ink-4 text-md max-w-sm leading-relaxed">
-                                    Create, share and edit notes with your team — live, with built-in AI assistance.
-                                </p>
-                            </>
+                                <div className="hidden md:flex items-center justify-center p-4 rounded-3xl sync-glass">
+                                    <InteractiveOrb state="idle" size={112} />
+                                </div>
+                            </div>
                         )}
-                    </div>
+                    </AnimatedSection>
 
                     {/* ── Workspace Switcher (Logged-in users) ── */}
                     {isLoggedIn && (
@@ -300,7 +309,7 @@ function Dashboard() {
                             </div>
 
                             {wsDashboard && (
-                                <div className="p-4 rounded-2xl bg-surface-2 border border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <GlassPanel className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div className="flex flex-wrap items-center gap-4 text-xs">
                                         <span className="font-semibold text-ink">
                                             {wsDashboard.domainProfile?.shortLabel}
@@ -321,7 +330,7 @@ function Dashboard() {
                                     >
                                         Open Intelligence Hub →
                                     </button>
-                                </div>
+                                </GlassPanel>
                             )}
                         </div>
                     )}

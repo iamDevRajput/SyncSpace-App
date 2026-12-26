@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { DepthCard } from './ui/DesignSystem'
 
 const formatTimeAgo = (dateStr, now) => {
     if (!dateStr) return ''
@@ -51,10 +52,9 @@ function NoteCard({ note, currentUserId, onDelete }) {
     }
 
     return (
-        <div
+        <DepthCard
             onClick={() => navigate(`/editor/${note.roomId}`)}
-            className="group relative flex flex-col bg-surface-2 border border-edge rounded-2xl overflow-hidden hover:border-ink-2 transition-all duration-200 cursor-pointer"
-            style={{ boxShadow: '0 1px 0 0 rgba(28,25,23,0.04) inset' }}
+            className="group flex flex-col overflow-hidden hover:border-ink-2 cursor-pointer"
         >
             {/* Top strip */}
             <div className="flex items-center justify-between px-4 pt-4 pb-3 gap-2">
@@ -113,7 +113,7 @@ function NoteCard({ note, currentUserId, onDelete }) {
                     )}
                 </div>
             </div>
-        </div>
+        </DepthCard>
     )
 }
 

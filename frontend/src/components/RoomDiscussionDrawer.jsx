@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import socket from '../socket/socket'
+import InteractiveOrb from './ui/InteractiveOrb'
 import {
     getRoomDiscussion,
     getRoomParticipants,
@@ -667,8 +668,15 @@ export default function RoomDiscussionDrawer({
             {/* TAB: GROUP-ONLY RAG AI CONCLUSION */}
             {tab === 'ai' && (
                 <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
-                    <div className="p-3 rounded-xl border border-edge bg-surface-2 space-y-2.5">
-                        <div className="font-semibold text-ink">Context Scope (Group Discussions Only)</div>
+                    <div className="p-3 rounded-xl border border-edge bg-surface-2 sync-depth-card space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <InteractiveOrb
+                                state={error ? 'error' : aiLoading ? 'thinking' : conclusion ? 'success' : 'idle'}
+                                size={36}
+                                showLabel
+                            />
+                            <div className="font-semibold text-ink">Context Scope (Group Discussions Only)</div>
+                        </div>
                         <select
                             value={aiScope}
                             onChange={(e) => setAiScope(e.target.value)}
@@ -696,7 +704,7 @@ export default function RoomDiscussionDrawer({
 
                     {conclusion && (
                         <div className="space-y-3">
-                            <div className="p-3 rounded-xl border border-edge bg-surface-2 space-y-1.5">
+                            <div className="p-3 rounded-xl border border-edge bg-surface-2 sync-depth-card space-y-1.5">
                                 <div className="font-bold text-ink">Discussion Summary</div>
                                 <p className="text-ink-2 leading-relaxed">{conclusion.discussionSummary}</p>
                             </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
     ReactFlow,
@@ -9,6 +9,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { getMemoryGraph, syncMemoryGraph, inspectGraphNode } from '../api/platform'
+
+const MemoryGraph3D = lazy(() => import('./MemoryGraph3D'))
 
 const ENTITY_COLORS = {
     Workspace: '#c2570d',
@@ -35,6 +37,9 @@ export default function MemoryGraphView({ workspaceId }) {
     const [search, setSearch] = useState('')
     const [selectedNode, setSelectedNode] = useState(null)
     const [nodeDetails, setNodeDetails] = useState(null)
+    const [viewMode, setViewMode] = useState(() =>
+        typeof window !== 'undefined' && window.innerWidth < 768 ? '2d' : '3d'
+    )
 
     const loadGraph = useCallback(async () => {
         if (!workspaceId) return
@@ -70,15 +75,20 @@ export default function MemoryGraphView({ workspaceId }) {
         }
     }
 
-    const handleNodeClick = async (_, flowNode) => {
-        setSelectedNode(flowNode.data?.raw || null)
+    const inspectRawNode = useCallback(async (rawNode) => {
+        if (!rawNode) return
+        setSelectedNode(rawNode)
         setNodeDetails(null)
         try {
-            const res = await inspectGraphNode(workspaceId, flowNode.id)
+            const res = await inspectGraphNode(workspaceId, rawNode._id)
             setNodeDetails(res.data?.data || null)
         } catch {
             // Keep basic node info
         }
+    }, [workspaceId])
+
+    const handleNodeClick = async (_, flowNode) => {
+        await inspectRawNode(flowNode.data?.raw || null)
     }
 
     const { flowNodes, flowEdges } = useMemo(() => {
@@ -179,6 +189,22 @@ export default function MemoryGraphView({ workspaceId }) {
                             <option key={t} value={t}>{t === 'all' ? 'All Entities' : t}</option>
                         ))}
                     </select>
+                    <div className="flex p-0.5 rounded-xl border border-edge bg-surface">
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('3d')}
+                            className={`cursor-pointer px-2.5 py-1 rounded-lg text-[11px] font-medium ${viewMode === '3d' ? 'bg-accent text-accent-fg' : 'text-ink-2 hover:text-ink'}`}
+                        >
+                            3D Space
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('2d')}
+                            className={`cursor-pointer px-2.5 py-1 rounded-lg text-[11px] font-medium ${viewMode === '2d' ? 'bg-accent text-accent-fg' : 'text-ink-2 hover:text-ink'}`}
+                        >
+                            2D Fallback
+                        </button>
+                    </div>
                     <button
                         onClick={handleSync}
                         disabled={syncing}
@@ -223,6 +249,16 @@ export default function MemoryGraphView({ workspaceId }) {
                             <p className="text-sm font-medium text-ink">No graph entities yet</p>
                             <p className="text-xs text-ink-2 mt-1">Create notes, run intelligence extraction, or click Sync Graph.</p>
                         </div>
+                    ) : viewMode === '3d' ? (
+                        <Suspense fallback={<div className="h-full flex items-center justify-center text-xs text-ink-2">Loading 3D Memory Graph...</div>}>
+                            <MemoryGraph3D
+                                nodes={graphData.nodes || []}
+                                edges={graphData.edges || []}
+                                selectedNodeId={selectedNode?._id || null}
+                                onSelectNode={inspectRawNode}
+                                onWebGLUnavailable={() => setViewMode('2d')}
+                            />
+                        </Suspense>
                     ) : (
                         <ReactFlow
                             nodes={flowNodes}

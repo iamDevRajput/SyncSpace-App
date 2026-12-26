@@ -9,6 +9,7 @@ import {
 } from '../api/ai'
 import { extractWorkspaceIntelligence } from '../api/intelligence'
 import VoiceNotesPanel from './VoiceNotesPanel'
+import InteractiveOrb from './ui/InteractiveOrb'
 
 const TABS = [
     { id: 'chat', label: 'Ask AI' },
@@ -206,8 +207,12 @@ function AiSidebar({
     return (
         <aside className="fixed inset-y-0 right-0 z-50 w-full sm:w-96 lg:static lg:z-auto lg:w-96 border-l border-edge bg-surface flex flex-col shrink-0 shadow-2xl lg:shadow-none">
             {/* Sidebar Header */}
-            <div className="px-4 py-3 border-b border-edge flex items-center justify-between bg-surface-2">
+            <div className="px-4 py-2.5 border-b border-edge flex items-center justify-between bg-surface-2">
                 <div className="flex items-center gap-2">
+                    <InteractiveOrb
+                        state={error ? 'error' : (loading || extracting) ? 'generating' : activeTab === 'voice' ? 'listening' : 'idle'}
+                        size={28}
+                    />
                     <span className="text-xs font-semibold text-ink tracking-tight">SyncSpace AI</span>
                     {aiMode && (
                         <span
