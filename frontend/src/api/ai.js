@@ -20,6 +20,21 @@ export const transcribeVoiceAudio = (formData, onUploadProgress) =>
         onUploadProgress
     })
 
+export const startLongTranscriptionJob = (formData, onUploadProgress) =>
+    API.post('/ai/transcribe/jobs', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress
+    })
+
+export const getTranscriptionJobStatus = (jobId) =>
+    API.get(`/ai/transcribe/jobs/${jobId}`)
+
+export const retryTranscriptionJob = (jobId) =>
+    API.post(`/ai/transcribe/jobs/${jobId}/retry`)
+
+export const cancelTranscriptionJob = (jobId) =>
+    API.post(`/ai/transcribe/jobs/${jobId}/cancel`)
+
 export const formatVoiceTranscript = ({ roomId, workspaceId, transcript, style }) =>
     API.post('/ai/format-transcript', { roomId, workspaceId, transcript, style })
 

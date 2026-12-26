@@ -3,6 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import API from '../api/axios'
 import {
     transcribeVoiceAudio,
+    startLongTranscriptionJob,
+    getTranscriptionJobStatus,
+    retryTranscriptionJob,
+    cancelTranscriptionJob,
     formatVoiceTranscript,
     sendVoiceChat
 } from '../api/ai'
@@ -69,6 +73,7 @@ export default function VoiceNotesPanel({
 
     // Transcript preview state
     const [preview, setPreview] = useState(null) // { transcript, detectedLanguage, durationSeconds, wordCount, isIncomplete, model }
+    const [activeJob, setActiveJob] = useState(null)
     const [editableText, setEditableText] = useState('')
     const [formatStyle, setFormatStyle] = useState('bullets')
     const [formatting, setFormatting] = useState(false)
@@ -88,9 +93,11 @@ export default function VoiceNotesPanel({
     const audioCtxRef = useRef(null)
     const lastBlobRef = useRef(null)
     const cancelledRef = useRef(false)
+    const pollTimerRef = useRef(null)
 
     const stopMediaTracks = () => {
         if (timerRef.current) clearInterval(timerRef.current)
+        if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
         if (animRef.current) cancelAnimationFrame(animRef.current)
         if (audioCtxRef.current) {
             audioCtxRef.current.close().catch(() => {})
@@ -104,11 +111,48 @@ export default function VoiceNotesPanel({
 
     useEffect(() => () => stopMediaTracks(), [])
 
+    const pollJob = async (jobId) => {
+        try {
+            const res = await getTranscriptionJobStatus(jobId)
+            const job = res.data?.data
+            if (!job) return
+            setActiveJob(job)
+
+            if (job.status === 'completed') {
+                setPreview({
+                    transcript: job.mergedTranscript || '',
+                    detectedLanguage: job.detectedLanguage || language,
+                    durationSeconds: job.durationSeconds || 0,
+                    wordCount: job.wordCount || 0,
+                    isIncomplete: Boolean(job.isIncomplete),
+                    model: job.model || 'gemini-transcribe-1'
+                })
+                setEditableText(job.mergedTranscript || '')
+                setRecordState('idle')
+                return
+            }
+
+            if (job.status === 'partial_failed' || job.status === 'failed' || job.status === 'cancelled') {
+                setRecordState('idle')
+                if (job.status === 'partial_failed' || job.status === 'failed') {
+                    setError(job.errorMessage || 'Transcription job encountered failed segment(s).')
+                }
+                return
+            }
+
+            pollTimerRef.current = setTimeout(() => pollJob(jobId), 2000)
+        } catch {
+            setRecordState('idle')
+            setError('Lost connection while checking transcription job progress.')
+        }
+    }
+
     const processAudioBlob = async (blob, fileName = 'recording.webm', durationSec = seconds) => {
         setRecordState('processing')
         setUploadPct(0)
         setError('')
         setNotice('')
+        setActiveJob(null)
         lastBlobRef.current = { blob, fileName, durationSec }
 
         try {
@@ -118,6 +162,19 @@ export default function VoiceNotesPanel({
             formData.append('durationSeconds', String(durationSec))
             if (roomId) formData.append('roomId', roomId)
             if (workspaceId) formData.append('workspaceId', workspaceId)
+
+            const useLongJob = durationSec > 300 || blob.size > 10 * 1024 * 1024
+            if (useLongJob) {
+                const res = await startLongTranscriptionJob(formData, (evt) => {
+                    if (evt.total) setUploadPct(Math.round((evt.loaded / evt.total) * 100))
+                })
+                const job = res.data?.data?.job
+                if (job?._id) {
+                    setActiveJob(job)
+                    pollJob(job._id)
+                    return
+                }
+            }
 
             const res = await transcribeVoiceAudio(formData, (evt) => {
                 if (evt.total) setUploadPct(Math.round((evt.loaded / evt.total) * 100))
@@ -420,7 +477,7 @@ export default function VoiceNotesPanel({
                         {recordState === 'idle' && (
                             <div className="pt-2 border-t border-edge flex flex-wrap items-center justify-center gap-2">
                                 <label className="cursor-pointer px-3 py-1.5 rounded-xl border border-edge bg-surface hover:border-accent text-[11px] font-medium text-ink">
-                                    Upload Audio (.wav/.mp3/.m4a/.webm/.ogg)
+                                    Upload Audio (.wav/.mp3/.m4a/.webm/.ogg, up to 100MB / 60m)
                                     <input
                                         type="file"
                                         accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.mp4"
@@ -437,6 +494,51 @@ export default function VoiceNotesPanel({
                                         Retry Last
                                     </button>
                                 )}
+                            </div>
+                        )}
+
+                        {activeJob && activeJob.status !== 'completed' && (
+                            <div className="pt-3 border-t border-edge text-left space-y-2 text-[11px]">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-semibold text-ink">
+                                        {activeJob.status === 'partial_failed' ? 'Segment Failure' : 'Transcribing recording'}
+                                    </span>
+                                    <span className="text-ink-2">
+                                        Segment {Math.min(activeJob.completedSegments + 1, activeJob.totalSegments)} of {activeJob.totalSegments} · {activeJob.progressPct}% completed
+                                    </span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-surface-3 overflow-hidden">
+                                    <div className="h-full bg-accent rounded-full transition-all" style={{ width: `${activeJob.progressPct}%` }} />
+                                </div>
+                                <div className="flex gap-2">
+                                    {(activeJob.status === 'partial_failed' || activeJob.status === 'failed') && (
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                await retryTranscriptionJob(activeJob._id)
+                                                setRecordState('processing')
+                                                pollJob(activeJob._id)
+                                            }}
+                                            className="cursor-pointer px-3 py-1 rounded-lg bg-accent text-accent-fg font-semibold"
+                                        >
+                                            Retry Failed Segments
+                                        </button>
+                                    )}
+                                    {['queued', 'segmenting', 'processing'].includes(activeJob.status) && (
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                await cancelTranscriptionJob(activeJob._id)
+                                                if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+                                                setRecordState('idle')
+                                                setActiveJob((prev) => (prev ? { ...prev, status: 'cancelled' } : null))
+                                            }}
+                                            className="cursor-pointer px-3 py-1 rounded-lg border border-edge text-red-600"
+                                        >
+                                            Cancel Processing
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         )}
                     </div>
