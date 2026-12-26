@@ -131,7 +131,7 @@ Teams collaborate in notes and meetings every day, yet critical outputs routinel
 - **Decision Impact Simulator**: What-If analysis engine (`/api/simulations`) combining historical decisions, tasks, blockers, Memory Graph edges, and RAG citations, explicitly separating verified facts, inferences, assumptions, and unknowns with human-gated conversion to proposed decisions.
 - **Meeting-to-Execution Intelligence**: Ingests pasted transcripts or `.txt`, `.md`, `.pdf`, and audio+transcript uploads (`/api/meetings`) to extract participants, decisions, tasks, explicit owners/deadlines, blockers, and unresolved questions with Approve/Reject review queues.
 - **AI Project Health Radar**: Transparent 100-point weighted health score (`Task Execution 35`, `Blocker Control 30`, `Decision Clarity 20`, `Ownership Coverage 15`), 7-day activity trends, member workload distribution, and historical snapshots (`/api/project-health`).
-- **Real-Time Collaborative Editor**: JWT-authenticated Socket.io rooms, live presence counts, debounced `user-typing` indicators, ~2s debounced auto-save with stale-request protection, and GFM Markdown preview.
+- **Real-Time Collaborative Editor**: JWT-authenticated Socket.io rooms, unique-user (`roomId → userId → Set<socketId>`) online presence counts across multiple tabs, debounced `user-typing` indicators, ~2s debounced auto-save with stale-request protection, and GFM Markdown preview.
 - **Note-Level AI Assistant**: `Ask AI`, `Summarize` (with Insert at Top/Bottom), `Rewrite` (5 modes), and non-destructive `Suggest title`.
 - **Dashboard & Export**: Workspace switcher, instant search, `All / My Notes / Shared with Me` filters, invitation links (`/?join=ROOMID`), and `.md` download.
 - **Graceful AI Fallback**: Automatically switches to deterministic local extraction and lexical retrieval when `GEMINI_API_KEY` is unavailable.
@@ -376,8 +376,8 @@ cd frontend && npm run dev
 # Frontend lint and production build
 cd frontend && npm run lint && npm run build
 
-# Backend AI client & foundation unit tests
-cd backend && node tests/test_ai_client.js && node tests/test_phase_features.js
+# Backend AI client, presence & foundation unit tests
+cd backend && node tests/test_ai_client.js && node tests/test_phase_features.js && node tests/test_presence.js && node tests/test_trust_proxy.js
 
 # Fallback extraction regression benchmark (88 cases)
 cd backend && node tests/run_eval.js

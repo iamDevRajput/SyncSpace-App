@@ -3,6 +3,7 @@ const Note = require('../models/Note')
 const User = require('../models/User')
 const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
 const { loadAuthorizedWorkspace } = require('../utils/workspaceAccess')
+const { createPresenceTracker } = require('./presenceTracker')
 
 const workspaceChannel = (workspaceId) => `workspace:${String(workspaceId)}`
 
@@ -13,12 +14,6 @@ const emitWorkspaceEvent = (io, workspaceId, event, payload = {}) => {
         timestamp: new Date().toISOString(),
         ...payload
     })
-}
-
-const emitRoomUsers = (io, roomId, offset = 0) => {
-    const room = io.sockets.adapter.rooms.get(roomId)
-    const count = Math.max(0, (room ? room.size : 0) + offset)
-    io.to(roomId).emit('room-users', count)
 }
 
 const extractSocketToken = (socket) => {
@@ -34,6 +29,11 @@ const extractSocketToken = (socket) => {
 }
 
 const socketHandler = (io) => {
+    const presence = createPresenceTracker()
+
+    const emitRoomUsers = (roomId) => {
+        io.to(roomId).emit('room-users', presence.getRoomUserCount(roomId))
+    }
     io.use(async (socket, next) => {
         try {
             const token = extractSocketToken(socket)
@@ -81,7 +81,8 @@ const socketHandler = (io) => {
 
                 socket.data.authorizedRooms.add(roomId)
                 socket.join(roomId)
-                emitRoomUsers(io, roomId)
+                presence.addPresence(roomId, socket.user.id, socket.id)
+                emitRoomUsers(roomId)
             } catch {
                 socket.emit('room-error', { message: 'Unable to join room' })
             }
@@ -93,7 +94,8 @@ const socketHandler = (io) => {
 
             socket.data.authorizedRooms.delete(roomId)
             socket.leave(roomId)
-            emitRoomUsers(io, roomId)
+            presence.removePresence(roomId, socket.user.id, socket.id)
+            emitRoomUsers(roomId)
         })
 
         socket.on('note-change', ({ roomId: rawRoomId, content, title } = {}) => {
@@ -139,10 +141,9 @@ const socketHandler = (io) => {
         })
 
         socket.on('disconnecting', () => {
-            for (const roomId of socket.rooms) {
-                if (roomId !== socket.id && !roomId.startsWith('workspace:')) {
-                    emitRoomUsers(io, roomId, -1)
-                }
+            const affected = presence.removeSocketFromAllRooms(socket.user.id, socket.id)
+            for (const { roomId, count } of affected) {
+                io.to(roomId).emit('room-users', count)
             }
         })
     })
