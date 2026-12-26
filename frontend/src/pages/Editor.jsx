@@ -22,6 +22,8 @@ function Editor() {
     const [viewMode, setViewMode] = useState('write') // 'write' | 'preview'
     const [aiOpen, setAiOpen] = useState(false)
     const [aiTab, setAiTab] = useState('chat')
+    const [hasSelection, setHasSelection] = useState(false)
+    const selectionRef = useRef({ start: 0, end: 0 })
 
     // Live typing indicator state: { [key]: userName }
     const [typingUsers, setTypingUsers] = useState({})
@@ -422,6 +424,24 @@ function Editor() {
                             <textarea
                                 value={content}
                                 onChange={handleContentChange}
+                                onSelect={(e) => {
+                                    const start = e.target.selectionStart ?? 0
+                                    const end = e.target.selectionEnd ?? 0
+                                    selectionRef.current = { start, end }
+                                    setHasSelection(end > start)
+                                }}
+                                onKeyUp={(e) => {
+                                    const start = e.target.selectionStart ?? 0
+                                    const end = e.target.selectionEnd ?? 0
+                                    selectionRef.current = { start, end }
+                                    setHasSelection(end > start)
+                                }}
+                                onClick={(e) => {
+                                    const start = e.target.selectionStart ?? 0
+                                    const end = e.target.selectionEnd ?? 0
+                                    selectionRef.current = { start, end }
+                                    setHasSelection(end > start)
+                                }}
                                 placeholder="Start writing… (Markdown supported)"
                                 className="cursor-text flex-1 bg-transparent text-ink-1 text-md leading-7 outline-none resize-none placeholder-ink-3 w-full min-h-[60vh]"
                             />
@@ -442,6 +462,24 @@ function Editor() {
                     content={content}
                     activeTab={aiTab}
                     onTabChange={setAiTab}
+                    hasSelection={hasSelection}
+                    onInsertAtCursor={(snippet) => {
+                        const pos = Math.min(selectionRef.current.start ?? content.length, content.length)
+                        const before = content.slice(0, pos)
+                        const after = content.slice(pos)
+                        const spacerBefore = before && !before.endsWith('\n') ? '\n' : ''
+                        const spacerAfter = after && !after.startsWith('\n') ? '\n' : ''
+                        applyLocalEdit(title, `${before}${spacerBefore}${snippet}${spacerAfter}${after}`)
+                    }}
+                    onReplaceSelection={(snippet) => {
+                        const start = Math.min(selectionRef.current.start ?? 0, content.length)
+                        const end = Math.min(selectionRef.current.end ?? start, content.length)
+                        if (end <= start) return
+                        const nextContent = `${content.slice(0, start)}${snippet}${content.slice(end)}`
+                        selectionRef.current = { start: start + snippet.length, end: start + snippet.length }
+                        setHasSelection(false)
+                        applyLocalEdit(title, nextContent)
+                    }}
                     onInsertContent={(snippet, position) => {
                         const nextContent =
                             position === 'top'

@@ -8,12 +8,14 @@ import {
     chatWithNote
 } from '../api/ai'
 import { extractWorkspaceIntelligence } from '../api/intelligence'
+import VoiceNotesPanel from './VoiceNotesPanel'
 
 const TABS = [
     { id: 'chat', label: 'Ask AI' },
     { id: 'summarize', label: 'Summarize' },
     { id: 'assist', label: 'Rewrite' },
-    { id: 'titles', label: 'Titles' }
+    { id: 'titles', label: 'Titles' },
+    { id: 'voice', label: 'Voice' }
 ]
 
 const ASSIST_MODES = [
@@ -51,7 +53,10 @@ function AiSidebar({
     onTabChange,
     onInsertContent,
     onReplaceContent,
-    onApplyTitle
+    onApplyTitle,
+    hasSelection,
+    onInsertAtCursor,
+    onReplaceSelection
 }) {
     const navigate = useNavigate()
     const [aiMode, setAiMode] = useState(null)
@@ -494,6 +499,19 @@ function AiSidebar({
                             </div>
                         )}
                     </div>
+                )}
+
+                {activeTab === 'voice' && (
+                    <VoiceNotesPanel
+                        roomId={roomId}
+                        workspaceId={workspaceId}
+                        title={title}
+                        content={content}
+                        hasSelection={hasSelection}
+                        onInsertAtCursor={onInsertAtCursor}
+                        onAppendToNote={(snippet) => onInsertContent(snippet, 'bottom')}
+                        onReplaceSelection={onReplaceSelection}
+                    />
                 )}
             </div>
 
