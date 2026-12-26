@@ -88,7 +88,7 @@ const report = async (req, res) => {
         })
         return sendSuccess(res, { reportId: reportDoc._id }, 'Report submitted', 201)
     } catch (err) {
-        return sendError(res, err.message || 'Unable to submit report', 400, 'REPORT_FAILED')
+        return sendError(res, err.message || 'Unable to submit report', err.status || 400, err.code || 'REPORT_FAILED')
     }
 }
 

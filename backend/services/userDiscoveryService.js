@@ -1,5 +1,14 @@
+const mongoose = require('mongoose')
 const User = require('../models/User')
+const Message = require('../models/Message')
+const Community = require('../models/Community')
 const UserReport = require('../models/UserReport')
+
+const REPORT_TARGET_MAP = {
+    user: 'User',
+    message: 'Message',
+    community: 'Community'
+}
 
 const RESERVED_USERNAMES = new Set([
     'admin', 'super_admin', 'superadmin', 'syncspace', 'support',
@@ -149,12 +158,61 @@ const unblockUser = async (currentUserId, targetUserId) => {
 }
 
 const reportTarget = async ({ reporterId, targetType, targetId, reason, details }) => {
+    const normalizedType = REPORT_TARGET_MAP[String(targetType || 'User').trim().toLowerCase()]
+    if (!normalizedType) {
+        const err = new Error('Unsupported targetType. Allowed values: User, Message, Community.')
+        err.status = 400
+        err.code = 'INVALID_REPORT_TARGET_TYPE'
+        throw err
+    }
+
+    const normalizedId = String(targetId || '').trim()
+    if (!mongoose.Types.ObjectId.isValid(normalizedId)) {
+        const err = new Error('Invalid targetId')
+        err.status = 400
+        err.code = 'INVALID_REPORT_TARGET'
+        throw err
+    }
+
+    if (normalizedType === 'User' && normalizedId === String(reporterId)) {
+        const err = new Error('You cannot report your own account')
+        err.status = 400
+        err.code = 'SELF_REPORT_NOT_ALLOWED'
+        throw err
+    }
+
+    const TargetModel = normalizedType === 'User'
+        ? User
+        : normalizedType === 'Message'
+            ? Message
+            : Community
+    const exists = await TargetModel.exists({ _id: normalizedId })
+    if (!exists) {
+        const err = new Error(`${normalizedType} target not found`)
+        err.status = 404
+        err.code = 'REPORT_TARGET_NOT_FOUND'
+        throw err
+    }
+
+    const existingOpen = await UserReport.findOne({
+        reporter: reporterId,
+        targetType: normalizedType,
+        targetId: normalizedId,
+        status: 'open'
+    }).lean()
+    if (existingOpen) {
+        const err = new Error('You already have an open report for this target')
+        err.status = 409
+        err.code = 'DUPLICATE_REPORT'
+        throw err
+    }
+
     const report = await UserReport.create({
         reporter: reporterId,
-        targetType,
-        targetId: String(targetId),
-        reason: String(reason || 'Inappropriate behavior').slice(0, 200),
-        details: String(details || '').slice(0, 1000)
+        targetType: normalizedType,
+        targetId: normalizedId,
+        reason: String(reason || 'Inappropriate behavior').trim().slice(0, 200) || 'Inappropriate behavior',
+        details: String(details || '').trim().slice(0, 1000)
     })
     return report
 }

@@ -141,4 +141,14 @@ await new Promise((resolve, reject) => {
     sC.on('conversation:joined', () => { clearTimeout(timer); sC.disconnect(); reject(new Error('Outsider C joined private DM socket!')) })
 })
 
+console.log('8. Testing Case-Insensitive Reporting & Duplicate/Invalid Target Protection...')
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'user', targetId: regA.data.user.id, reason: 'Lowercase type test' } })).status, 201)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'User', targetId: regA.data.user.id, reason: 'Duplicate open report' } })).status, 409)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'MESSAGE', targetId: msgId, reason: 'Uppercase message report' } })).status, 201)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'Community', targetId: commId, reason: 'Community report' } })).status, 201)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'workspace', targetId: wsId, reason: 'Unsupported type' } })).status, 400)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'user', targetId: 'not-an-id', reason: 'Invalid ID' } })).status, 400)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'user', targetId: '000000000000000000000000', reason: 'Missing target' } })).status, 404)
+assert.equal((await api('/users/report', { method: 'POST', token: tokenB, body: { targetType: 'user', targetId: regB.data.user.id, reason: 'Self report' } })).status, 400)
+
 console.log('✓ ALL COMMUNICATION ECOSYSTEM E2E & SECURITY TESTS PASSED!')
