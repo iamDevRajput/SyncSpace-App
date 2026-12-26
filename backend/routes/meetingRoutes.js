@@ -2,6 +2,7 @@ const express = require('express')
 const multer = require('multer')
 const { rateLimit } = require('express-rate-limit')
 const { requireAuth } = require('../middleware/authMiddleware')
+const { requireFeatureFlag } = require('../services/platformSettingsService')
 const { uploadOrCreateMeeting, getMeetings, reviewMeeting } = require('../controllers/meetingController')
 
 const meetingLimiter = rateLimit({
@@ -22,7 +23,7 @@ const router = express.Router()
 router.use(requireAuth)
 
 router.get('/:workspaceId', getMeetings)
-router.post('/:workspaceId', meetingLimiter, upload.single('file'), uploadOrCreateMeeting)
+router.post('/:workspaceId', requireFeatureFlag('meetingUploadsEnabled'), meetingLimiter, upload.single('file'), uploadOrCreateMeeting)
 router.post('/:workspaceId/:meetingId/review', reviewMeeting)
 
 module.exports = router

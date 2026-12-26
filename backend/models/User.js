@@ -16,6 +16,30 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: false,
         default: null
+    },
+    platformRole: {
+        type: String,
+        enum: ['user', 'super_admin'],
+        default: 'user',
+        index: true
+    },
+    accountStatus: {
+        type: String,
+        enum: ['active', 'suspended'],
+        default: 'active',
+        index: true
+    },
+    lastLoginAt: {
+        type: Date,
+        default: null
+    },
+    lastSeenAt: {
+        type: Date,
+        default: null
+    },
+    tokenVersion: {
+        type: Number,
+        default: 0
     }
 }, { timestamps: true })
 

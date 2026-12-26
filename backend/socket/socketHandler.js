@@ -42,15 +42,22 @@ const socketHandler = (io) => {
             }
 
             const decoded = jwt.verify(token, process.env.JWT_SECRET)
-            const user = await User.findById(decoded.id).select('name email')
+            const user = await User.findById(decoded.id).select('name email accountStatus tokenVersion platformRole')
             if (!user) {
                 return next(new Error('Authentication failed'))
+            }
+            if (user.accountStatus === 'suspended') {
+                return next(new Error('Account suspended'))
+            }
+            if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+                return next(new Error('Session revoked'))
             }
 
             socket.user = {
                 id: user._id.toString(),
                 name: user.name,
-                email: user.email
+                email: user.email,
+                platformRole: user.platformRole || 'user'
             }
             socket.data.authorizedRooms = new Set()
             return next()
