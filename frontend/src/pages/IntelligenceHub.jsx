@@ -1,8 +1,15 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import WorkspaceModal from '../components/WorkspaceModal'
+import socket from '../socket/socket'
+
+const MemoryGraphView = lazy(() => import('../components/MemoryGraphView'))
+const BriefingsView = lazy(() => import('../components/BriefingsView'))
+const DecisionSimulatorView = lazy(() => import('../components/DecisionSimulatorView'))
+const MeetingsView = lazy(() => import('../components/MeetingsView'))
+const ProjectHealthView = lazy(() => import('../components/ProjectHealthView'))
 import {
     getWorkspace,
     getWorkspaceDashboard,
@@ -103,6 +110,30 @@ function IntelligenceHub() {
     useEffect(() => {
         loadAll()
     }, [loadAll])
+
+    useEffect(() => {
+        if (!workspaceId) return
+        const token = localStorage.getItem('token')
+        if (token && !socket.connected) {
+            socket.auth = { token }
+            socket.connect()
+        }
+        socket.emit('join-workspace', workspaceId)
+
+        const handleLiveUpdate = () => {
+            loadAll()
+        }
+        socket.on('intelligence:updated', handleLiveUpdate)
+        socket.on('meeting:completed', handleLiveUpdate)
+        socket.on('graph:updated', handleLiveUpdate)
+
+        return () => {
+            socket.emit('leave-workspace', workspaceId)
+            socket.off('intelligence:updated', handleLiveUpdate)
+            socket.off('meeting:completed', handleLiveUpdate)
+            socket.off('graph:updated', handleLiveUpdate)
+        }
+    }, [workspaceId, loadAll])
 
     const runAnalysis = async (force = false) => {
         setAnalyzing(true)
@@ -235,10 +266,15 @@ function IntelligenceHub() {
     const enabled = workspace?.enabledModules || { tasks: true, decisions: true, conflicts: true, knowledge: true }
     const tabs = [
         { id: 'overview', label: 'Overview', show: true },
+        { id: 'briefings', label: 'Activity & Briefings', show: true },
         { id: 'tasks', label: domainProfile?.taskLabel || 'Tasks', show: enabled.tasks },
         { id: 'decisions', label: domainProfile?.decisionLabel || 'Decisions', show: enabled.decisions },
         { id: 'conflicts', label: domainProfile?.insightLabel || 'Blockers & Conflicts', show: enabled.conflicts },
-        { id: 'knowledge', label: 'Knowledge & AI', show: enabled.knowledge }
+        { id: 'knowledge', label: 'Knowledge & AI', show: enabled.knowledge },
+        { id: 'graph', label: 'Memory Graph', show: true },
+        { id: 'meetings', label: 'Meetings', show: true },
+        { id: 'simulator', label: 'Decision Simulator', show: true },
+        { id: 'health', label: 'Project Health', show: true }
     ].filter((t) => t.show)
 
     const nowMs = Date.now()
@@ -924,6 +960,36 @@ function IntelligenceHub() {
                             </div>
                         </div>
                     </div>
+                )}
+
+                {activeTab === 'briefings' && (
+                    <Suspense fallback={<div className="p-8 text-center text-xs text-ink-2">Loading Briefings...</div>}>
+                        <BriefingsView workspaceId={workspaceId} />
+                    </Suspense>
+                )}
+
+                {activeTab === 'graph' && (
+                    <Suspense fallback={<div className="p-8 text-center text-xs text-ink-2">Loading Memory Graph...</div>}>
+                        <MemoryGraphView workspaceId={workspaceId} />
+                    </Suspense>
+                )}
+
+                {activeTab === 'meetings' && (
+                    <Suspense fallback={<div className="p-8 text-center text-xs text-ink-2">Loading Meetings...</div>}>
+                        <MeetingsView workspaceId={workspaceId} onReviewed={loadAll} />
+                    </Suspense>
+                )}
+
+                {activeTab === 'simulator' && (
+                    <Suspense fallback={<div className="p-8 text-center text-xs text-ink-2">Loading Decision Simulator...</div>}>
+                        <DecisionSimulatorView workspaceId={workspaceId} decisions={decisions} />
+                    </Suspense>
+                )}
+
+                {activeTab === 'health' && (
+                    <Suspense fallback={<div className="p-8 text-center text-xs text-ink-2">Loading Project Health Radar...</div>}>
+                        <ProjectHealthView workspaceId={workspaceId} />
+                    </Suspense>
                 )}
             </main>
 
