@@ -1,12 +1,12 @@
 services:
   - type: web
-    name: syncspace-backend
+    name: SyncSpace-App
     runtime: node
     plan: free
     rootDir: backend
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: MONGO_URI
         sync: false
