@@ -15,7 +15,13 @@ const noteRouter = require('./routes/noteRoutes')
 const workspaceRouter = require('./routes/workspaceRoutes')
 const intelligenceRouter = require('./routes/intelligenceRoutes')
 const aiRouter = require('./ai/aiRoutes')
+const graphRouter = require('./routes/graphRoutes')
+const briefingRouter = require('./routes/briefingRoutes')
+const simulationRouter = require('./routes/simulationRoutes')
+const meetingRouter = require('./routes/meetingRoutes')
+const projectHealthRouter = require('./routes/projectHealthRoutes')
 const { isAiConfigured } = require('./ai/aiService')
+const { sendError } = require('./utils/apiResponse')
 
 // Validate required environment variables before accepting traffic
 const REQUIRED_ENV = ['MONGO_URI', 'JWT_SECRET']
@@ -68,7 +74,13 @@ app.use('/api/notes', noteRouter)
 app.use('/api/workspaces', workspaceRouter)
 app.use('/api/intelligence', intelligenceRouter)
 app.use('/api/ai', aiRouter)
+app.use('/api/graph', graphRouter)
+app.use('/api/briefings', briefingRouter)
+app.use('/api/simulations', simulationRouter)
+app.use('/api/meetings', meetingRouter)
+app.use('/api/project-health', projectHealthRouter)
 
+app.set('io', io)
 socketHandler(io)
 connectDB()
 
@@ -93,6 +105,9 @@ app.use((err, req, res, _next) => {
     }
     if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
         return res.status(400).json({ message: 'Invalid JSON payload' })
+    }
+    if (err.name === 'AppError') {
+        return sendError(res, err.message, err.status || 500, err.code || 'APP_ERROR', err.details)
     }
     console.error('Unhandled server error:', err.message)
     return res.status(500).json({ message: 'Internal server error' })

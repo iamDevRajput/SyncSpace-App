@@ -4,6 +4,9 @@ const WorkspaceInsight = require('../models/WorkspaceInsight')
 const Note = require('../models/Note')
 const { loadAuthorizedWorkspace, isValidObjectId, hasWorkspaceAccess } = require('../utils/workspaceAccess')
 const { normalizeRoomId } = require('../utils/noteAccess')
+const { recordWorkspaceActivity } = require('../services/activityService')
+const { syncWorkspaceMemoryGraph } = require('../services/memoryGraphService')
+const { emitWorkspaceEvent } = require('../socket/socketHandler')
 
 // ── MODULE 1: Tasks & Accountability ───────────────────────────────────
 
@@ -93,6 +96,23 @@ const createTask = async (req, res) => {
             createdBy: req.user.id,
             history: [{ action: 'created', by: req.user.id, note: 'Created manually' }]
         })
+
+        Promise.all([
+            recordWorkspaceActivity({
+                workspaceId: result.workspace._id,
+                actorId: req.user.id,
+                eventType: assignedTo ? 'task_assigned' : 'task_created',
+                entityType: 'ActionItem',
+                entityId: task._id,
+                sourceNoteId: sourceNote._id,
+                sourceRoomId: sourceNote.roomId,
+                title: `Task created: ${task.title}`,
+                summary: task.description,
+                targetUsers: assignedTo ? [assignedTo] : []
+            }),
+            syncWorkspaceMemoryGraph(result.workspace._id)
+        ]).catch(() => {})
+        emitWorkspaceEvent(req.app.get('io'), result.workspace._id, 'intelligence:updated', { type: 'task' })
 
         return res.status(201).json({ task })
     } catch (error) {
@@ -231,6 +251,22 @@ const createDecision = async (req, res) => {
             sourceType: 'manual',
             createdBy: req.user.id
         })
+
+        Promise.all([
+            recordWorkspaceActivity({
+                workspaceId: result.workspace._id,
+                actorId: req.user.id,
+                eventType: decision.status === 'confirmed' ? 'decision_confirmed' : 'decision_created',
+                entityType: 'Decision',
+                entityId: decision._id,
+                sourceNoteId: sourceNote._id,
+                sourceRoomId: sourceNote.roomId,
+                title: `Decision logged: ${decision.title}`,
+                summary: decision.reasoning || decision.description
+            }),
+            syncWorkspaceMemoryGraph(result.workspace._id)
+        ]).catch(() => {})
+        emitWorkspaceEvent(req.app.get('io'), result.workspace._id, 'intelligence:updated', { type: 'decision' })
 
         return res.status(201).json({ decision })
     } catch (error) {

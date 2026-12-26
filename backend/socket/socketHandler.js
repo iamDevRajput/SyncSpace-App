@@ -2,6 +2,18 @@ const jwt = require('jsonwebtoken')
 const Note = require('../models/Note')
 const User = require('../models/User')
 const { normalizeRoomId, hasNoteOrWorkspaceAccess } = require('../utils/noteAccess')
+const { loadAuthorizedWorkspace } = require('../utils/workspaceAccess')
+
+const workspaceChannel = (workspaceId) => `workspace:${String(workspaceId)}`
+
+const emitWorkspaceEvent = (io, workspaceId, event, payload = {}) => {
+    if (!io || !workspaceId || !event) return
+    io.to(workspaceChannel(workspaceId)).emit(event, {
+        workspaceId: String(workspaceId),
+        timestamp: new Date().toISOString(),
+        ...payload
+    })
+}
 
 const emitRoomUsers = (io, roomId, offset = 0) => {
     const room = io.sockets.adapter.rooms.get(roomId)
@@ -94,9 +106,34 @@ const socketHandler = (io) => {
             })
         })
 
+        socket.on('join-workspace', async (workspaceId) => {
+            try {
+                if (!workspaceId) return
+                const access = await loadAuthorizedWorkspace(String(workspaceId), socket.user.id)
+                if (access.error) {
+                    socket.emit('workspace-error', { message: access.error })
+                    return
+                }
+                const channel = workspaceChannel(workspaceId)
+                socket.data.authorizedRooms.add(channel)
+                socket.join(channel)
+                socket.emit('workspace-joined', { workspaceId: String(workspaceId) })
+            } catch {
+                socket.emit('workspace-error', { message: 'Unable to join workspace channel' })
+            }
+        })
+
+        socket.on('leave-workspace', (workspaceId) => {
+            if (!workspaceId) return
+            const channel = workspaceChannel(workspaceId)
+            if (!socket.data.authorizedRooms.has(channel)) return
+            socket.data.authorizedRooms.delete(channel)
+            socket.leave(channel)
+        })
+
         socket.on('disconnecting', () => {
             for (const roomId of socket.rooms) {
-                if (roomId !== socket.id) {
+                if (roomId !== socket.id && !roomId.startsWith('workspace:')) {
                     emitRoomUsers(io, roomId, -1)
                 }
             }
@@ -105,3 +142,4 @@ const socketHandler = (io) => {
 }
 
 module.exports = socketHandler
+module.exports.emitWorkspaceEvent = emitWorkspaceEvent
