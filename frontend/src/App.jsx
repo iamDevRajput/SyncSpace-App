@@ -4,8 +4,10 @@ import Dashboard from './pages/Dashboard'
 import Editor from './pages/Editor'
 import OAuthSuccess from './pages/OAuthSuccess'
 import IntelligenceHub from './pages/IntelligenceHub'
+import OfflineBanner from './components/OfflineBanner'
 
 const AdminLayout = lazy(() => import('./admin/AdminLayout'))
+const ProfileSettings = lazy(() => import('./pages/ProfileSettings'))
 
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('token')
@@ -19,6 +21,7 @@ const PrivateRoute = ({ children }) => {
 function App() {
   return (
     <BrowserRouter>
+      <OfflineBanner />
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/oauth-success" element={<OAuthSuccess />} />
@@ -35,6 +38,16 @@ function App() {
           element={
             <PrivateRoute>
               <IntelligenceHub />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/settings/profile"
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<div className="min-h-screen bg-surface text-ink-2 flex items-center justify-center text-xs">Loading Profile…</div>}>
+                <ProfileSettings />
+              </Suspense>
             </PrivateRoute>
           }
         />

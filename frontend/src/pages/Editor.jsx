@@ -359,6 +359,14 @@ function Editor() {
                 </div>
             </header>
 
+            {/* Mobile status bar (save state + unique online users) */}
+            <div className="sm:hidden px-4 py-1.5 border-b border-edge bg-surface flex items-center justify-between text-[11px]">
+                <span className={saveStatus === 'error' ? 'text-red-500' : saveStatus === 'saving' ? 'text-accent' : 'text-ink-2'}>
+                    {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : saveStatus === 'unsaved' ? 'Editing…' : saveStatus === 'error' ? 'Save failed' : ''}
+                </span>
+                <OnlineUsers users={onlineUsers} />
+            </div>
+
             {/* ── Main Workspace + Optional AI Sidebar ── */}
             <div className="flex-1 flex min-h-0">
                 <main className="flex-1 flex flex-col bg-surface-2 min-w-0">
